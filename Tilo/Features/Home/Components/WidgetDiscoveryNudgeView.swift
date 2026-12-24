@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct WidgetDiscoveryNudgeView: View {
+    let state: WidgetNudgeState
     let onShowMeHow: () -> Void
     let onNotNow: () -> Void
 
@@ -18,7 +19,10 @@ struct WidgetDiscoveryNudgeView: View {
                     .font(.body.weight(.semibold))
                     .foregroundColor(Color("primary100"))
                     .frame(width: 32, height: 32)
-                    .glassEffect()
+                    .background(
+                        Circle()
+                            .fill(Color.white.opacity(0.08))
+                    )
                     .overlay(
                         Circle()
                             .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
@@ -27,12 +31,12 @@ struct WidgetDiscoveryNudgeView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Your rates, on your Home Screen")
+                    Text(title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(.white)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Text("Add a Tilo widget to see quick conversions at a glance.")
+                    Text(message)
                         .font(.footnote)
                         .foregroundColor(.white.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
@@ -41,52 +45,16 @@ struct WidgetDiscoveryNudgeView: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 12) {
-                Button(action: {
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
-                    onShowMeHow()
-                }) {
-                    Text("Show me how")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10)
-                                .fill(Color("primary500").opacity(0.85))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                        )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    primaryButton
+                    secondaryButton
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Show me how")
-                .accessibilityHint("Double tap to learn how to add the Tilo widget")
 
-                Button(action: {
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
-                    onNotNow()
-                }) {
-                    Text("Not now")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(.white.opacity(0.75))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 10)
-                                .fill(Color.white.opacity(0.08))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10)
-                                .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
-                        )
+                VStack(spacing: 12) {
+                    primaryButton
+                    secondaryButton
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Not now")
-                .accessibilityHint("Double tap to dismiss the widget suggestion")
             }
         }
         .padding(16)
@@ -117,11 +85,109 @@ struct WidgetDiscoveryNudgeView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Your rates, on your Home Screen")
+    }
+
+    private var title: String {
+        switch state {
+        case .freeDiscovery, .grandfathered, .proLocked, .proUnlocked:
+            return "Your rates, on your Home Screen"
+        }
+    }
+
+    private var message: String {
+        switch state {
+        case .freeDiscovery, .grandfathered, .proLocked, .proUnlocked:
+            return "Add a Tilo widget to see quick conversions at a glance."
+        }
+    }
+
+    private var primaryButtonTitle: String {
+        switch state {
+        case .freeDiscovery, .grandfathered, .proUnlocked:
+            return "Show me how"
+        case .proLocked:
+            // PR 3 can swap this CTA for the paywall without changing layout.
+            return "Show me how"
+        }
+    }
+
+    private var primaryButton: some View {
+        Button(action: {
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            onShowMeHow()
+        }) {
+            Text(primaryButtonTitle)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.50, green: 0.24, blue: 0.88),
+                                    Color(red: 0.38, green: 0.16, blue: 0.72)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel(primaryButtonTitle)
+        .accessibilityHint("Double tap to learn how to add the Tilo widget")
+    }
+
+    private var secondaryButton: some View {
+        Button(action: {
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            onNotNow()
+        }) {
+            Text("Not now")
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(.white.opacity(0.75))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.white.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Not now")
+        .accessibilityHint("Double tap to dismiss the widget suggestion")
     }
 }
 
-#Preview {
+#Preview("Free discovery") {
+    nudgePreview(state: .freeDiscovery)
+}
+
+#Preview("Grandfathered") {
+    nudgePreview(state: .grandfathered)
+}
+
+#Preview("Pro locked") {
+    nudgePreview(state: .proLocked)
+}
+
+#Preview("Pro unlocked") {
+    nudgePreview(state: .proUnlocked)
+}
+
+private func nudgePreview(state: WidgetNudgeState) -> some View {
     ZStack {
         LinearGradient(
             gradient: Gradient(colors: [
@@ -134,6 +200,7 @@ struct WidgetDiscoveryNudgeView: View {
         .ignoresSafeArea()
 
         WidgetDiscoveryNudgeView(
+            state: state,
             onShowMeHow: {},
             onNotNow: {}
         )

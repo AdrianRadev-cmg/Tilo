@@ -168,6 +168,7 @@ struct HomeView: View {
     @StateObject private var exchangeService = ExchangeRateService.shared
     @StateObject private var networkMonitor = NetworkMonitor.shared
     @Environment(\.requestReview) private var requestReview
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     // Preview-only debug controls
     var tintOpacity: Double = 0.6
@@ -234,7 +235,7 @@ struct HomeView: View {
                 sessionCount: AppUsageTracker.shared.distinctSessionCount
             )
             
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            withAnimation(promptAnimation) {
                 showSatisfactionPrompt = true
                 showWidgetNudge = false
             }
@@ -247,14 +248,13 @@ struct HomeView: View {
         Analytics.shared.trackSatisfactionYesTapped()
         ReviewPromptManager.shared.markCompleted()
         
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+        withAnimation(promptAnimation) {
             showSatisfactionPrompt = false
         }
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             Analytics.shared.track(Analytics.Event.nativeReviewPromptShown)
             requestReview()
-            refreshWidgetNudgeVisibility()
         }
     }
     
@@ -263,7 +263,7 @@ struct HomeView: View {
         Analytics.shared.trackSatisfactionNoTapped()
         ReviewPromptManager.shared.markCompleted()
         
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+        withAnimation(promptAnimation) {
             showSatisfactionPrompt = false
         }
         
@@ -275,7 +275,7 @@ struct HomeView: View {
         Analytics.shared.trackSatisfactionPromptDismissed(method: method)
         ReviewPromptManager.shared.recordNeutralDismissal()
         
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+        withAnimation(promptAnimation) {
             showSatisfactionPrompt = false
         }
         
@@ -291,7 +291,7 @@ struct HomeView: View {
             && !reviewPromptBlocking
             && WidgetNudgeStore.isEligible
         
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+        withAnimation(nudgeAnimation) {
             showWidgetNudge = shouldShow
         }
     }
@@ -301,7 +301,7 @@ struct HomeView: View {
         Analytics.shared.track(Analytics.Event.widgetGuideOpened)
         WidgetNudgeStore.markCompleted()
         
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+        withAnimation(nudgeAnimation) {
             showWidgetNudge = false
         }
         
@@ -312,9 +312,21 @@ struct HomeView: View {
         Analytics.shared.trackWidgetNudgeTapped(action: "not_now")
         WidgetNudgeStore.markCompleted()
         
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
+        withAnimation(nudgeAnimation) {
             showWidgetNudge = false
         }
+    }
+    
+    private var promptAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)
+    }
+    
+    private var nudgeAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.86)
+    }
+    
+    private var widgetNudgeTransition: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
     }
     
     private func recordUserConversionIfNeeded(_ didConvert: Bool) {
@@ -709,12 +721,13 @@ struct HomeView: View {
                         
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
+                                state: WidgetNudgeStore.currentState,
                                 onShowMeHow: handleWidgetNudgeShowMeHow,
                                 onNotNow: handleWidgetNudgeNotNow
                             )
                             .padding(.horizontal, max(16, geometry.size.width * 0.04))
                             .padding(.top, 16)
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .transition(widgetNudgeTransition)
                             .onAppear {
                                 guard !hasTrackedWidgetNudgeShown else { return }
                                 hasTrackedWidgetNudgeShown = true
@@ -852,7 +865,7 @@ struct HomeView: View {
                     onMaybeLater: { handleSatisfactionNeutralDismiss(method: "maybe_later") },
                     onBackdropDismiss: { handleSatisfactionNeutralDismiss(method: "backdrop") }
                 )
-                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                .transition(.opacity)
             }
         }
     }

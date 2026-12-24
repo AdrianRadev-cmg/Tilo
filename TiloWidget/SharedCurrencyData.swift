@@ -57,8 +57,14 @@ class SharedCurrencyDataManager {
     private init() {}
 
     /// Written by the main app. Widgets stay locked when this is false.
+    /// After an auto-update, `isPro` is unset until the app opens once. Existing
+    /// installs already have a saved currency pair, so keep widgets unlocked
+    /// until `ProEntitlementManager.bootstrap()` writes the resolved value.
     var isPro: Bool {
-        UserDefaults.shared.bool(forKey: isProKey)
+        if UserDefaults.shared.object(forKey: isProKey) == nil {
+            return UserDefaults.shared.object(forKey: currencyPairKey) != nil
+        }
+        return UserDefaults.shared.bool(forKey: isProKey)
     }
     
     // MARK: - Widget Analytics

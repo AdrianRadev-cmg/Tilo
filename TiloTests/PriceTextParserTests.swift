@@ -139,6 +139,26 @@ final class PriceTextParserTests: XCTestCase {
         XCTAssertEqual(ranked.last?.amount, 12.00)
     }
 
+    func testCandidateIDIsStableAcrossBoundingBoxJitter() {
+        let first = PriceTextParser.parse(observations: [
+            PriceOCRObservation(
+                text: "£9.99",
+                confidence: 0.9,
+                boundingBox: PriceNormalisedRect(x: 0.40, y: 0.40, width: 0.12, height: 0.08)
+            )
+        ]).first
+        let jittered = PriceTextParser.parse(observations: [
+            PriceOCRObservation(
+                text: "£9.99",
+                confidence: 0.88,
+                boundingBox: PriceNormalisedRect(x: 0.43, y: 0.38, width: 0.13, height: 0.09)
+            )
+        ]).first
+
+        XCTAssertEqual(first?.id, "9.99GBP")
+        XCTAssertEqual(first?.id, jittered?.id)
+    }
+
     func testRanksHigherConfidenceWhenPositionMatches() {
         let high = PriceOCRObservation(
             text: "10.00",

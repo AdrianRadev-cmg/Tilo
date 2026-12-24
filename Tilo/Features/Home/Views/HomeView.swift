@@ -649,16 +649,16 @@ struct HomeView: View {
                 GeometryReader { geometry in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        // Offline indicator - only shown when disconnected
-                        if !networkMonitor.isConnected {
-                            HStack {
+                        HStack(alignment: .center, spacing: 12) {
+                            if !networkMonitor.isConnected {
                                 OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
-                                Spacer()
                             }
-                            .padding(.horizontal, max(16, geometry.size.width * 0.04))
-                            .padding(.top, min(40, geometry.size.height * 0.05))
-                            .padding(.bottom, 12)
+                            Spacer(minLength: 8)
+                            cameraScannerButton
                         }
+                        .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                        .padding(.top, 8)
+                        .padding(.bottom, 12)
                         
                         // Purple section with currency cards
                         ZStack {
@@ -771,7 +771,6 @@ struct HomeView: View {
                             // SwapButton centered and always on top
                                 SwapButton(action: swapCurrencies)
                         }
-                        .padding(.top, networkMonitor.isConnected ? min(40, geometry.size.height * 0.05) : 0)
                         
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
@@ -866,11 +865,6 @@ struct HomeView: View {
                     .scrollDismissesKeyboard(.interactively)
                 }
                 .ignoresSafeArea(.keyboard) // Prevent layout jump when keyboard opens/closes
-            }
-            .overlay(alignment: .topTrailing) {
-                cameraScannerButton
-                    .padding(.top, 8)
-                    .padding(.trailing, 16)
             }
             .tabItem {
                 Image(systemName: "arrow.left.arrow.right.circle.fill")

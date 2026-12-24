@@ -16,6 +16,7 @@ struct CameraScannerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var didTrackOpen = false
 
     init(
@@ -46,14 +47,20 @@ struct CameraScannerView: View {
         ZStack {
             cameraLayer
             reticle
-            VStack(spacing: 0) {
-                topBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                Spacer(minLength: 12)
-                bottomStack
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
+            if viewModel.accessState == .authorised {
+                VStack(spacing: 0) {
+                    topBar
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                    if viewModel.isFrozen {
+                        pausedIndicator
+                            .padding(.top, 10)
+                    }
+                    Spacer(minLength: 12)
+                    bottomStack
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
+                }
             }
 
             if viewModel.accessState != .authorised {
@@ -73,6 +80,10 @@ struct CameraScannerView: View {
                 )
             }
             await viewModel.prepare()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            Task { await viewModel.prepare() }
         }
         .onDisappear {
             viewModel.tearDown()
@@ -118,64 +129,89 @@ struct CameraScannerView: View {
             let width = min(geometry.size.width * 0.72, 280)
             let height = width * 0.62
             ViewfinderReticle()
-                .stroke(Color.white.opacity(0.78), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .stroke(Color.white.opacity(0.86), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .shadow(color: Color.black.opacity(0.35), radius: 2)
                 .frame(width: width, height: height)
                 .position(x: geometry.size.width / 2, y: geometry.size.height * 0.42)
                 .opacity(viewModel.accessState == .authorised ? 1 : 0)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.selectedPriceID)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
+    private var pausedIndicator: some View {
+        Text("Paused")
+            .font(.caption.weight(.semibold))
+            .foregroundColor(.white.opacity(0.78))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                Capsule()
+                    .fill(Color.black.opacity(0.45))
+            )
+            .accessibilityLabel("Paused")
+    }
+
     // MARK: - Top bar
 
     private var topBar: some View {
-        HStack(spacing: 10) {
-            iconButton(
-                systemName: "xmark",
-                label: "Close scanner",
-                hint: "Double tap to return to the converter"
-            ) {
-                close()
-            }
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                glassCircleButton(
+                    systemName: "xmark",
+                    label: "Close scanner",
+                    hint: "Double tap to return to the converter"
+                ) {
+                    close()
+                }
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-            Button {
-                viewModel.swapCurrencies()
-            } label: {
-                Text(viewModel.pairLabel)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.white)
-                    .monospacedDigit()
+                Button {
+                    viewModel.swapCurrencies()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(viewModel.pairLabel)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.white.opacity(0.86))
+                            .accessibilityHidden(true)
+                    }
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(TiloPressableButtonStyle())
-            .accessibilityLabel("Currency pair \(viewModel.sourceCode) to \(viewModel.targetCode)")
-            .accessibilityHint("Double tap to swap the scanned currency and home currency")
-
-            Spacer(minLength: 8)
-
-            if viewModel.isTorchAvailable {
-                iconButton(
-                    systemName: viewModel.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill",
-                    label: viewModel.isTorchOn ? "Turn torch off" : "Turn torch on",
-                    hint: "Double tap to toggle the flashlight"
-                ) {
-                    viewModel.toggleTorch()
+                    .contentShape(Capsule())
                 }
-            } else {
-                Color.clear
-                    .frame(width: 44, height: 44)
-                    .accessibilityHidden(true)
+                .buttonStyle(TiloPressableButtonStyle())
+                .glassEffect(.regular.tint(Color.black.opacity(0.45)), in: .capsule)
+                .overlay(
+                    Capsule()
+                        .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+                )
+                .accessibilityLabel("Currency pair \(viewModel.sourceCode) to \(viewModel.targetCode)")
+                .accessibilityHint("Double tap to swap the scanned currency and home currency")
+
+                Spacer(minLength: 8)
+
+                if viewModel.isTorchAvailable {
+                    glassCircleButton(
+                        systemName: viewModel.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill",
+                        label: viewModel.isTorchOn ? "Turn torch off" : "Turn torch on",
+                        hint: "Double tap to toggle the torch"
+                    ) {
+                        viewModel.toggleTorch()
+                    }
+                } else {
+                    Color.clear
+                        .frame(width: 44, height: 44)
+                        .accessibilityHidden(true)
+                }
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(glassBarBackground)
     }
 
     // MARK: - Bottom
@@ -204,13 +240,10 @@ struct CameraScannerView: View {
                             .monospacedDigit()
                             .padding(.horizontal, 14)
                             .frame(minHeight: 44)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected ? TiloPurpleCTA.solid : Color.white.opacity(0.10))
-                            )
+                            .background(chipBackground(isSelected: isSelected))
                             .overlay(
                                 Capsule()
-                                    .stroke(Color.white.opacity(isSelected ? 0.28 : 0.14), lineWidth: 0.5)
+                                    .stroke(Color.white.opacity(isSelected ? 0.28 : 0.18), lineWidth: 0.5)
                             )
                     }
                     .buttonStyle(TiloPressableButtonStyle())
@@ -223,6 +256,18 @@ struct CameraScannerView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Detected prices")
+    }
+
+    @ViewBuilder
+    private func chipBackground(isSelected: Bool) -> some View {
+        if isSelected {
+            Capsule()
+                .fill(TiloPurpleCTA.solid)
+        } else {
+            Capsule()
+                .fill(Color.black.opacity(0.55))
+                .glassEffect(in: .capsule)
+        }
     }
 
     private var resultCard: some View {
@@ -241,10 +286,9 @@ struct CameraScannerView: View {
                 }
             }
         }
-        .padding(18)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(glassCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     @ViewBuilder
@@ -263,6 +307,8 @@ struct CameraScannerView: View {
                         .monospacedDigit()
                         .minimumScaleFactor(0.7)
                         .lineLimit(2)
+                        .contentTransition(reduceMotion ? .identity : .numericText())
+                        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: converted)
                 } else if viewModel.isConverting {
                     Text("Converting…")
                         .font(.title3.weight(.semibold))
@@ -314,19 +360,24 @@ struct CameraScannerView: View {
         Button {
             viewModel.toggleFreeze()
         } label: {
-            Text(viewModel.isFrozen ? "Live" : "Freeze")
-                .font(.body.weight(.semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.white.opacity(0.10))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
-                )
+            HStack(spacing: 6) {
+                Image(systemName: viewModel.isFrozen ? "play.fill" : "pause.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(viewModel.isFrozen ? "Live" : "Freeze")
+                    .font(.body.weight(.semibold))
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.white.opacity(0.10))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+            )
         }
         .buttonStyle(TiloPressableButtonStyle())
         .disabled(viewModel.accessState != .authorised)
@@ -397,7 +448,6 @@ struct CameraScannerView: View {
             .padding(22)
             .frame(maxWidth: 360)
             .background(glassCardBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .padding(.horizontal, 24)
         }
         .accessibilityAddTraits(.isModal)
@@ -442,18 +492,17 @@ struct CameraScannerView: View {
 
     // MARK: - Chrome
 
-    private var glassBarBackground: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .glassEffect(in: .rect(cornerRadius: 18))
-    }
-
     private var glassCardBackground: some View {
-        RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .glassEffect(in: .rect(cornerRadius: 20))
+        Color.clear
+            .glassEffect(.regular.tint(Color.black.opacity(0.45)), in: .rect(cornerRadius: 24))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+            )
             .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 4)
     }
 
-    private func iconButton(
+    private func glassCircleButton(
         systemName: String,
         label: String,
         hint: String,
@@ -464,9 +513,14 @@ struct CameraScannerView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .contentShape(Circle())
         }
         .buttonStyle(TiloPressableButtonStyle())
+        .glassEffect(.regular.tint(Color.black.opacity(0.45)), in: .circle)
+        .overlay(
+            Circle()
+                .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+        )
         .accessibilityLabel(label)
         .accessibilityHint(hint)
     }

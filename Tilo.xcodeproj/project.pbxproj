@@ -43,6 +43,7 @@
 		C9CF53BD2EDD5CC00076C3D4 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		C9CF53BF2EDD5CC00076C3D4 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		C9CF53D62EDD61620076C3D4 /* TiloWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TiloWidgetExtension.entitlements; sourceTree = "<group>"; };
+		C9PR3A11C0DE0000000001 /* TiloPro.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = TiloPro.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -106,6 +107,7 @@
 			isa = PBXGroup;
 			children = (
 				C9CF53D62EDD61620076C3D4 /* TiloWidgetExtension.entitlements */,
+				C9PR3A11C0DE0000000001 /* TiloPro.storekit */,
 				C9CD21BF2DAAAD0D006F6BEA /* Tilo */,
 				C9CF53C12EDD5CC00076C3D4 /* TiloWidget */,
 				C9CF53BC2EDD5CC00076C3D4 /* Frameworks */,
@@ -388,8 +390,10 @@
 		C9CD21CA2DAAAD0E006F6BEA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-SilverGlass AppIcon-Midnight AppIcon-PassportGold";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Tilo/Tilo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -428,8 +432,10 @@
 		C9CD21CB2DAAAD0E006F6BEA /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-SilverGlass AppIcon-Midnight AppIcon-PassportGold";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Tilo/Tilo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;

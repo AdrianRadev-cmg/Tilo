@@ -52,8 +52,14 @@ class SharedCurrencyDataManager {
     private let currencyPairKey = "currentCurrencyPair"
     private let cachedConversionsKey = "cachedWidgetConversions"
     private let widgetEventsKey = "pendingWidgetEvents"
+    private let isProKey = "isPro"
     
     private init() {}
+
+    /// Written by the main app. Widgets stay locked when this is false.
+    var isPro: Bool {
+        UserDefaults.shared.bool(forKey: isProKey)
+    }
     
     // MARK: - Widget Analytics
     

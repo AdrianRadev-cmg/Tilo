@@ -27,10 +27,16 @@ struct WidgetDiscoveryNudgeView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Your rates, on your Home Screen")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.white)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Text("Your rates, on your Home Screen")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if !ProEntitlementManager.shared.isPro {
+                            ProBadge()
+                        }
+                    }
 
                     Text("Add a Tilo widget to see quick conversions at a glance.")
                         .font(.footnote)

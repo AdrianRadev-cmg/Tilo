@@ -36,6 +36,39 @@
 	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+
+	<!-- Alternate Home Screen icons (Tilo Pro) -->
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconName</key>
+			<string>AppIcon</string>
+		</dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>AppIcon-Obsidian</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIcon-Obsidian</string>
+			</dict>
+			<key>AppIcon-SilverGlass</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIcon-SilverGlass</string>
+			</dict>
+			<key>AppIcon-Midnight</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIcon-Midnight</string>
+			</dict>
+			<key>AppIcon-PassportGold</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIcon-PassportGold</string>
+			</dict>
+		</dict>
+	</dict>
 	
 	<!-- Facebook SDK Configuration -->
 	<key>CFBundleURLTypes</key>

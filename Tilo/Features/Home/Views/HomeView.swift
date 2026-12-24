@@ -317,6 +317,16 @@ struct HomeView: View {
         }
     }
     
+    private func tabName(_ tab: Int) -> String {
+        switch tab {
+        case 0: return "convert"
+        case 1: return "compare"
+        case 2: return "price_guide"
+        case 3: return "settings"
+        default: return "unknown"
+        }
+    }
+    
     private func recordUserConversionIfNeeded(_ didConvert: Bool) {
         guard didConvert else { return }
         AppUsageTracker.shared.recordCompletedConversion()
@@ -819,6 +829,13 @@ struct HomeView: View {
                     .presentationDragIndicator(.visible)
             }
             
+            MultiCurrencyView()
+                .tabItem {
+                    Image(systemName: "square.stack.3d.up.fill")
+                    Text("Compare")
+                }
+                .tag(1)
+            
             // Price guide Tab
             TravelView(
                 fromCurrencyCode: $fromCurrencyCode,
@@ -832,15 +849,21 @@ struct HomeView: View {
                 Image(systemName: "tablecells.fill")
                 Text("Price guide")
                 }
-                .tag(1)
+                .tag(2)
+            
+            SettingsView()
+                .tabItem {
+                    Image(systemName: "gearshape.fill")
+                    Text("Settings")
+                }
+                .tag(3)
         }
         .tint(Color("primary100"))
         .onChange(of: selectedTab) { oldValue, newValue in
             // Track tab changes
-            let tabName = newValue == 0 ? "convert" : "price_guide"
             Analytics.shared.track(Analytics.Event.tabChanged, with: [
-                "tab": tabName,
-                "from_tab": oldValue == 0 ? "convert" : "price_guide"
+                "tab": tabName(newValue),
+                "from_tab": tabName(oldValue)
             ])
             refreshWidgetNudgeVisibility()
         }

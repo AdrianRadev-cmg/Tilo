@@ -160,10 +160,16 @@ struct HomeView: View {
     @State private var showError: Bool = false
     @State private var errorMessage: String = ""
     @State private var showSatisfactionPrompt: Bool = false
+    @State private var isReviewPromptScheduled: Bool = false
+    @State private var didHandleSatisfactionDismiss: Bool = false
+    @State private var showWidgetNudge: Bool = false
+    @State private var showWidgetGuide: Bool = false
+    @State private var hasTrackedWidgetNudgeShown: Bool = false
     
     @StateObject private var exchangeService = ExchangeRateService.shared
     @StateObject private var networkMonitor = NetworkMonitor.shared
     @Environment(\.requestReview) private var requestReview
+    @Environment(\.openURL) private var openURL
     
     // Preview-only debug controls
     var tintOpacity: Double = 0.6
@@ -211,58 +217,152 @@ struct HomeView: View {
     }
     
     // MARK: - App Store Review Prompt
-    /// Checks if we should show the satisfaction prompt on this app open (2nd open only)
+    /// Requests the native review prompt after genuine usage, then the fallback sheet after 122 days.
     private func checkForReviewPrompt() {
-        let hasPromptedReview = UserDefaults.standard.bool(forKey: "hasPromptedForReview")
-        let appOpenCount = UserDefaults.standard.integer(forKey: "appOpenCount")
-        
-        // Only prompt once, on second app open
-        guard !hasPromptedReview && appOpenCount == 2 else { return }
-        
-        // Show satisfaction prompt after a short delay so the app loads first
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            // Track that we showed the prompt
-            Analytics.shared.track(Analytics.Event.satisfactionPromptShown)
-            
-            withAnimation(.easeOut(duration: 0.25)) {
-                showSatisfactionPrompt = true
-            }
+        guard !showSatisfactionPrompt && !isReviewPromptScheduled else { return }
+
+        if ReviewPromptManager.shared.shouldShowFallbackSheet {
+            scheduleFallbackReviewSheet()
+        } else if ReviewPromptManager.shared.shouldRequestNativeReview {
+            scheduleNativeReviewRequest()
         }
     }
-    
-    /// Called when user taps "Yes" on satisfaction prompt
-    private func handleSatisfactionYes() {
-        // Track positive response
-        Analytics.shared.track(Analytics.Event.satisfactionYesTapped)
-        
-        // Mark that we've prompted (so it never shows again)
-        UserDefaults.standard.set(true, forKey: "hasPromptedForReview")
-        
-        // Dismiss the prompt
-        withAnimation(.easeOut(duration: 0.2)) {
-            showSatisfactionPrompt = false
-        }
-        
-        // Show native review prompt after a brief delay
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            // Track that native review dialog was shown
+
+    private func scheduleNativeReviewRequest() {
+        isReviewPromptScheduled = true
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            guard ReviewPromptManager.shared.shouldRequestNativeReview else {
+                isReviewPromptScheduled = false
+                refreshWidgetNudgeVisibility()
+                return
+            }
+
+            ReviewPromptManager.shared.recordNativeReviewRequest()
             Analytics.shared.track(Analytics.Event.nativeReviewPromptShown)
             requestReview()
+            isReviewPromptScheduled = false
+            refreshWidgetNudgeVisibility()
+        }
+    }
+
+    private func scheduleFallbackReviewSheet() {
+        isReviewPromptScheduled = true
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            guard ReviewPromptManager.shared.shouldShowFallbackSheet else {
+                isReviewPromptScheduled = false
+                refreshWidgetNudgeVisibility()
+                return
+            }
+
+            Analytics.shared.trackSatisfactionPromptShown(
+                conversionCount: AppUsageTracker.shared.completedConversionCount,
+                sessionCount: AppUsageTracker.shared.distinctSessionCount
+            )
+            Analytics.shared.trackReviewFallbackSheetShown(
+                conversionCount: AppUsageTracker.shared.completedConversionCount,
+                sessionCount: AppUsageTracker.shared.distinctSessionCount
+            )
+
+            didHandleSatisfactionDismiss = false
+            showSatisfactionPrompt = true
+            showWidgetNudge = false
+            isReviewPromptScheduled = false
+        }
+    }
+
+    /// Called when the user taps "Rate Tilo". Opens the App Store write-review page.
+    private func handleSatisfactionYes() {
+        Analytics.shared.trackSatisfactionYesTapped()
+        Analytics.shared.trackReviewWriteReviewOpened()
+        ReviewPromptManager.shared.markCompleted()
+        didHandleSatisfactionDismiss = true
+        showSatisfactionPrompt = false
+
+        if let url = ReviewPromptManager.writeReviewURL {
+            openURL(url)
+        }
+
+        refreshWidgetNudgeVisibility()
+    }
+
+    /// Called after feedback is copied or sent.
+    private func handleSatisfactionNo() {
+        Analytics.shared.trackSatisfactionNoTapped()
+        ReviewPromptManager.shared.markCompleted()
+        didHandleSatisfactionDismiss = true
+        showSatisfactionPrompt = false
+        refreshWidgetNudgeVisibility()
+    }
+
+    /// Neutral dismissal: Not now, Close, or swipe. Does not burn the prompt.
+    private func handleSatisfactionNeutralDismiss(method: String) {
+        Analytics.shared.trackSatisfactionPromptDismissed(method: method)
+        ReviewPromptManager.shared.recordNeutralDismissal()
+        didHandleSatisfactionDismiss = true
+        showSatisfactionPrompt = false
+        refreshWidgetNudgeVisibility()
+    }
+
+    private func handleSatisfactionSheetDismiss() {
+        if didHandleSatisfactionDismiss {
+            didHandleSatisfactionDismiss = false
+            refreshWidgetNudgeVisibility()
+            return
+        }
+
+        handleSatisfactionNeutralDismiss(method: "swipe")
+    }
+    
+    // MARK: - Widget discovery nudge
+    private func refreshWidgetNudgeVisibility() {
+        let reviewPromptBlocking = showSatisfactionPrompt
+            || isReviewPromptScheduled
+            || ReviewPromptManager.shared.isReviewFlowPending
+        let shouldShow = selectedTab == 0
+            && !reviewPromptBlocking
+            && WidgetNudgeStore.isEligible
+        
+        withAnimation(nudgeAnimation) {
+            showWidgetNudge = shouldShow
         }
     }
     
-    /// Called when user taps "No" or dismisses the satisfaction prompt
-    private func handleSatisfactionNo() {
-        // Track negative response
-        Analytics.shared.track(Analytics.Event.satisfactionNoTapped)
+    private func handleWidgetNudgeShowMeHow() {
+        Analytics.shared.trackWidgetNudgeTapped(action: "show_me_how")
+        Analytics.shared.track(Analytics.Event.widgetGuideOpened)
+        WidgetNudgeStore.markCompleted()
         
-        // Mark that we've prompted (so it never shows again)
-        UserDefaults.standard.set(true, forKey: "hasPromptedForReview")
-        
-        // Just dismiss - don't show native review
-        withAnimation(.easeOut(duration: 0.2)) {
-            showSatisfactionPrompt = false
+        withAnimation(nudgeAnimation) {
+            showWidgetNudge = false
         }
+        
+        showWidgetGuide = true
+    }
+    
+    private func handleWidgetNudgeNotNow() {
+        Analytics.shared.trackWidgetNudgeTapped(action: "not_now")
+        WidgetNudgeStore.markCompleted()
+        
+        withAnimation(nudgeAnimation) {
+            showWidgetNudge = false
+        }
+    }
+    
+    private var nudgeAnimation: Animation {
+        .easeOut(duration: 0.2)
+    }
+    
+    private var widgetNudgeTransition: AnyTransition {
+        .opacity
+    }
+    
+    private func recordUserConversionIfNeeded(_ didConvert: Bool) {
+        guard didConvert else { return }
+        AppUsageTracker.shared.recordCompletedConversion()
+        checkForReviewPrompt()
+        refreshWidgetNudgeVisibility()
     }
     
     private func swapCurrencies() {
@@ -319,16 +419,19 @@ struct HomeView: View {
         
         // Update conversion after swap
         Task {
-            await updateConversion()
+            let didConvert = await updateConversion()
+            recordUserConversionIfNeeded(didConvert)
         }
     }
     
-    private func updateConversion() async {
+    @discardableResult
+    private func updateConversion() async -> Bool {
         // Don't update if bottom card is being edited
-        guard !isEditingBottomCard else { return }
+        guard !isEditingBottomCard else { return false }
         
         isLoadingRate = true
         showError = false
+        var didConvert = false
         
         // Get exchange rate
         if let rate = await exchangeService.getRate(from: fromCurrencyCode, to: toCurrencyCode) {
@@ -338,6 +441,7 @@ struct HomeView: View {
             // Convert amount from top card to bottom card
             if let converted = await exchangeService.convert(amount: fromAmount, from: fromCurrencyCode, to: toCurrencyCode) {
                 toAmount = converted
+                didConvert = true
                 
                 // Track conversion
                 Analytics.shared.track(Analytics.Event.conversionPerformed, with: [
@@ -360,14 +464,17 @@ struct HomeView: View {
         }
         
         isLoadingRate = false
+        return didConvert
     }
     
-    private func updateConversionReverse() async {
+    @discardableResult
+    private func updateConversionReverse() async -> Bool {
         // Don't update if top card is being edited
-        guard !isEditingTopCard else { return }
+        guard !isEditingTopCard else { return false }
         
         isLoadingRate = true
         showError = false
+        var didConvert = false
         
         // Get exchange rate
         if let rate = await exchangeService.getRate(from: fromCurrencyCode, to: toCurrencyCode) {
@@ -377,6 +484,7 @@ struct HomeView: View {
             // Convert amount from bottom card to top card (reverse)
             if let converted = await exchangeService.convert(amount: toAmount, from: toCurrencyCode, to: fromCurrencyCode) {
                 fromAmount = converted
+                didConvert = true
             }
             
             // Update widget with new rate
@@ -392,6 +500,7 @@ struct HomeView: View {
         }
         
         isLoadingRate = false
+        return didConvert
     }
     
     private func formatAmount(_ amount: Double) -> String {
@@ -540,7 +649,8 @@ struct HomeView: View {
                                             fromAmount = newAmount
                                             saveCurrencyState()
                                             Task {
-                                                await updateConversion()
+                                                let didConvert = await updateConversion()
+                                                recordUserConversionIfNeeded(didConvert)
                                             }
                                         },
                                         onEditingChanged: { isEditing in
@@ -575,7 +685,8 @@ struct HomeView: View {
                                     .onChange(of: fromCurrencyCode) { oldValue, newValue in
                                         saveCurrencyState()
                                         Task {
-                                            await updateConversion()
+                                            let didConvert = await updateConversion()
+                                            recordUserConversionIfNeeded(didConvert)
                                         }
                                     }
                                 
@@ -590,7 +701,8 @@ struct HomeView: View {
                                             toAmount = newAmount
                                             saveCurrencyState()
                                             Task {
-                                                await updateConversionReverse()
+                                                let didConvert = await updateConversionReverse()
+                                                recordUserConversionIfNeeded(didConvert)
                                             }
                                         },
                                         onEditingChanged: { isEditing in
@@ -625,7 +737,8 @@ struct HomeView: View {
                                     .onChange(of: toCurrencyCode) { oldValue, newValue in
                                         saveCurrencyState()
                                         Task {
-                                            await updateConversion()
+                                            let didConvert = await updateConversion()
+                                            recordUserConversionIfNeeded(didConvert)
                                         }
                                     }
                             }
@@ -634,6 +747,27 @@ struct HomeView: View {
                                 SwapButton(action: swapCurrencies)
                         }
                         .padding(.top, networkMonitor.isConnected ? min(40, geometry.size.height * 0.05) : 0)
+                        
+                        if showWidgetNudge {
+                            WidgetDiscoveryNudgeView(
+                                state: WidgetNudgeStore.currentState,
+                                fromCode: fromCurrencyCode,
+                                fromFlag: fromFlagEmoji,
+                                toCode: toCurrencyCode,
+                                toFlag: toFlagEmoji,
+                                exchangeRate: exchangeRate,
+                                onShowMeHow: handleWidgetNudgeShowMeHow,
+                                onNotNow: handleWidgetNudgeNotNow
+                            )
+                            .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                            .padding(.top, 16)
+                            .transition(widgetNudgeTransition)
+                            .onAppear {
+                                guard !hasTrackedWidgetNudgeShown else { return }
+                                hasTrackedWidgetNudgeShown = true
+                                Analytics.shared.trackWidgetNudgeShown()
+                            }
+                        }
                         
                         // Error banner (if any)
                         if showError {
@@ -676,7 +810,8 @@ struct HomeView: View {
                                                 saveCurrencyState()
                                                 // Trigger conversion
                                                 Task {
-                                                    await updateConversion()
+                                                    let didConvert = await updateConversion()
+                                                    recordUserConversionIfNeeded(didConvert)
                                                 }
                                             }
                                         )
@@ -718,12 +853,29 @@ struct HomeView: View {
             }
             .tag(0)
             .task {
-                // Fetch rates when view appears
+                // Fetch rates when view appears — automatic refresh, not a user conversion
                 await updateConversion()
             }
             .onAppear {
-                // Check if we should show the satisfaction prompt (on 2nd app open)
                 checkForReviewPrompt()
+                refreshWidgetNudgeVisibility()
+            }
+            .sheet(isPresented: $showWidgetGuide) {
+                WidgetGuideView()
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showSatisfactionPrompt, onDismiss: handleSatisfactionSheetDismiss) {
+                SatisfactionPromptView(
+                    onYes: handleSatisfactionYes,
+                    onNo: handleSatisfactionNo,
+                    onMaybeLater: { method in
+                        handleSatisfactionNeutralDismiss(method: method)
+                    },
+                    onBackdropDismiss: {
+                        handleSatisfactionNeutralDismiss(method: "swipe")
+                    }
+                )
             }
             
             // Price guide Tab
@@ -749,15 +901,7 @@ struct HomeView: View {
                 "tab": tabName,
                 "from_tab": oldValue == 0 ? "convert" : "price_guide"
             ])
-        }
-        .overlay {
-            if showSatisfactionPrompt {
-                SatisfactionPromptView(
-                    onYes: handleSatisfactionYes,
-                    onNo: handleSatisfactionNo
-                )
-                .transition(.opacity)
-            }
+            refreshWidgetNudgeVisibility()
         }
     }
 }

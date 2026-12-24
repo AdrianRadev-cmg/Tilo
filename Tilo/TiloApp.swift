@@ -32,15 +32,18 @@ struct TiloApp: App {
             UserDefaults.standard.set(true, forKey: "hasLaunchedBefore")
         }
         
-        // MARK: - App Open Count (for review prompt on 2nd open)
+        // MARK: - App Open Count
         let currentOpenCount = UserDefaults.standard.integer(forKey: "appOpenCount")
         UserDefaults.standard.set(currentOpenCount + 1, forKey: "appOpenCount")
         
+        // Record a distinct session for review-prompt eligibility
+        AppUsageTracker.shared.recordSessionStart()
+        
         // Track app open
-        Analytics.shared.track(Analytics.Event.appOpened, with: [
-            "open_count": currentOpenCount + 1,
-            "is_early_adopter": UserDefaults.standard.bool(forKey: "isEarlyAdopter")
-        ])
+        Analytics.shared.trackAppOpened(
+            openCount: currentOpenCount + 1,
+            isEarlyAdopter: UserDefaults.standard.bool(forKey: "isEarlyAdopter")
+        )
     }
     
     var body: some Scene {
@@ -65,10 +68,17 @@ struct AppContentView: View {
             }
         }
             .onChange(of: scenePhase) { oldPhase, newPhase in
+                if newPhase == .active {
+                    // Flush widget events written while the app was backgrounded
+                    Analytics.shared.flushPendingWidgetEvents()
+                }
                 if newPhase == .background {
                     // Track session end when app goes to background
                     Analytics.shared.trackSessionEnd()
                 }
-        }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                Analytics.shared.flushPendingWidgetEvents()
+            }
     }
 }

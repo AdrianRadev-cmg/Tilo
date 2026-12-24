@@ -51,9 +51,13 @@ struct ProLockedOverlay: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .background(
+                    .background {
+                        Color.clear
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                    .overlay(
                         Capsule()
-                            .fill(TiloPurpleCTA.gradient)
+                            .stroke(PaywallPalette.champagne.opacity(0.55), lineWidth: 0.5)
                     )
             }
             .padding(compact ? 16 : 22)
@@ -81,13 +85,13 @@ struct ProBadge: View {
             .foregroundColor(.white)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(
-                Capsule()
-                    .fill(TiloPurpleCTA.solid)
-            )
+            .background {
+                Color.clear
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
             .overlay(
                 Capsule()
-                    .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+                    .stroke(PaywallPalette.champagne.opacity(0.55), lineWidth: 0.5)
             )
             .accessibilityLabel("Tilo Pro")
     }

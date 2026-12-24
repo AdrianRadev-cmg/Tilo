@@ -918,6 +918,7 @@ private struct DottedLineView: View {
 struct WidgetGuideView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var entitlements = ProEntitlementManager.shared
+    @State private var showPaywall = false
     
     private let steps: [(icon: String, title: String, description: String)] = [
         ("hand.tap", "Long press on Home Screen", "Touch and hold an empty area until your apps start to jiggle"),
@@ -990,7 +991,7 @@ struct WidgetGuideView: View {
                             Button {
                                 let generator = UIImpactFeedbackGenerator(style: .medium)
                                 generator.impactOccurred()
-                                PaywallPresenter.shared.present(source: "widget_guide")
+                                showPaywall = true
                             } label: {
                                 Text("Unlock Tilo Pro")
                                     .font(.subheadline.weight(.semibold))
@@ -1049,6 +1050,11 @@ struct WidgetGuideView: View {
         }
         .background(Color("grey800"))
         .accessibilityAddTraits(.isModal)
+        .sheet(isPresented: $showPaywall) {
+            TiloProPaywallView(source: "widget_guide")
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
     }
 }
 

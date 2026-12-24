@@ -20,15 +20,19 @@ struct WalletPassRequest: Equatable {
     let denominations: [Double]
 }
 
+enum WalletPassPreviewState: Equatable {
+    case comingSoon
+    case failed
+}
+
 enum WalletPassOutcome {
     case pass(PKPass)
-    case preview(reason: String)
-    case failed(String)
+    case preview
+    case failed
 }
 
 enum WalletPassService {
     static let endpoint = URL(string: "https://tilotravel.app/api/wallet-pass")!
-    static let unconfiguredReason = "Apple Pass Type ID certificate not yet configured"
 
     static var canPresentAddPassesUI: Bool {
         PKAddPassesViewController.canAddPasses()
@@ -36,7 +40,7 @@ enum WalletPassService {
 
     static func fetchPass(for request: WalletPassRequest) async -> WalletPassOutcome {
         guard canPresentAddPassesUI else {
-            return .preview(reason: unconfiguredReason)
+            return .preview
         }
 
         var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
@@ -45,7 +49,7 @@ enum WalletPassService {
             URLQueryItem(name: "to", value: request.toCode),
             URLQueryItem(name: "fromName", value: request.fromName),
             URLQueryItem(name: "toName", value: request.toName),
-            URLQueryItem(name: "updated", value: ISO8601DateFormatter().string(from: request.updatedAt))
+            URLQueryItem(name: "updated", value: BanknoteCatalog.iso8601String(from: request.updatedAt))
         ]
         if let rate = request.rate, rate > 0 {
             items.append(URLQueryItem(name: "rate", value: String(rate)))
@@ -59,7 +63,7 @@ enum WalletPassService {
         components?.queryItems = items
 
         guard let url = components?.url else {
-            return .failed("Unable to build the Wallet pass request.")
+            return .failed
         }
 
         do {
@@ -70,33 +74,22 @@ enum WalletPassService {
 
             let (data, response) = try await URLSession.shared.data(for: urlRequest)
             guard let http = response as? HTTPURLResponse else {
-                return .preview(reason: unconfiguredReason)
+                return .failed
             }
 
             if http.statusCode == 501 {
-                return .preview(reason: decodeReason(from: data) ?? unconfiguredReason)
+                return .preview
             }
 
             guard (200...299).contains(http.statusCode) else {
-                return .preview(reason: unconfiguredReason)
+                return .failed
             }
 
             let pass = try PKPass(data: data)
             return .pass(pass)
         } catch {
-            return .preview(reason: unconfiguredReason)
+            return .failed
         }
-    }
-
-    private static func decodeReason(from data: Data) -> String? {
-        guard
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let reason = json["reason"] as? String,
-            !reason.isEmpty
-        else {
-            return nil
-        }
-        return reason
     }
 }
 

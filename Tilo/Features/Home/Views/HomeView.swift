@@ -682,8 +682,7 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect()
-                .clipShape(Circle())
+                .glassEffect(.regular.interactive(), in: .circle)
                 .overlay(
                     Circle()
                         .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
@@ -703,8 +702,7 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect()
-                .clipShape(Circle())
+                .glassEffect(.regular.interactive(), in: .circle)
                 .overlay(
                     Circle()
                         .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
@@ -738,16 +736,21 @@ struct HomeView: View {
                 GeometryReader { geometry in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        // Offline indicator - only shown when disconnected
-                        if !networkMonitor.isConnected {
-                            HStack {
+                        HStack(alignment: .center, spacing: 12) {
+                            if !networkMonitor.isConnected {
                                 OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
-                                Spacer()
                             }
-                            .padding(.horizontal, max(16, geometry.size.width * 0.04))
-                            .padding(.top, min(40, geometry.size.height * 0.05))
-                            .padding(.bottom, 12)
+                            Spacer(minLength: 8)
+                            GlassEffectContainer(spacing: 8) {
+                                HStack(spacing: 8) {
+                                    banknoteButton
+                                    cameraScannerButton
+                                }
+                            }
                         }
+                        .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                        .padding(.top, 8)
+                        .padding(.bottom, 12)
                         
                         // Purple section with currency cards
                         ZStack {
@@ -860,7 +863,6 @@ struct HomeView: View {
                             // SwapButton centered and always on top
                                 SwapButton(action: swapCurrencies)
                         }
-                        .padding(.top, networkMonitor.isConnected ? min(40, geometry.size.height * 0.05) : 0)
                         
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
@@ -955,14 +957,6 @@ struct HomeView: View {
                     .scrollDismissesKeyboard(.interactively)
                 }
                 .ignoresSafeArea(.keyboard) // Prevent layout jump when keyboard opens/closes
-            }
-            .overlay(alignment: .topTrailing) {
-                HStack(spacing: 8) {
-                    banknoteButton
-                    cameraScannerButton
-                }
-                .padding(.top, 8)
-                .padding(.trailing, 16)
             }
             .overlay(alignment: .top) {
                 if let stampToastCode {

@@ -24,26 +24,6 @@ enum TiloQuickConvert {
         "JPY", "KRW", "VND", "IDR", "CLP", "ISK", "HUF"
     ]
 
-    private static let groupingFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 0
-        return formatter
-    }()
-
-    private static let twoDecimalFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        return formatter
-    }()
-
     private struct CachedRatesPayload: Codable {
         let rates: [String: Double]
         let timestamp: Date
@@ -115,15 +95,24 @@ enum TiloQuickConvert {
         )
     }
 
-    /// `"¥1,850 is £9.62"`
+    /// `"¥1,850 is £9.62"`, or ISO codes when both sides share a symbol.
     static func dialog(
         amount: Double,
         fromCode: String,
         converted: Double,
         toCode: String
     ) -> String {
-        let source = formatMoney(amount, currencyCode: fromCode)
-        let destination = formatMoney(converted, currencyCode: toCode)
+        let from = fromCode.uppercased()
+        let to = toCode.uppercased()
+        let source: String
+        let destination: String
+        if currencySymbol(for: from) == currencySymbol(for: to) {
+            source = "\(formatNumber(amount, currencyCode: from)) \(from)"
+            destination = "\(formatNumber(converted, currencyCode: to)) \(to)"
+        } else {
+            source = formatMoney(amount, currencyCode: from)
+            destination = formatMoney(converted, currencyCode: to)
+        }
         return "\(source) is \(destination)"
     }
 
@@ -141,6 +130,28 @@ enum TiloQuickConvert {
         return "\(symbol) \(number)"
     }
 
+    /// Magnitude-aware StandBy / Lock Screen rate: `<0.01` 4–6 dp, `<1` 4 dp, `<10` 3–4 dp, `>=10` 2 dp.
+    static func formatRate(_ rate: Double) -> String {
+        guard rate.isFinite else { return "—" }
+        let magnitude = abs(rate)
+        let fraction: ClosedRange<Int>
+        if magnitude < 0.01 {
+            fraction = 4...6
+        } else if magnitude < 1 {
+            fraction = 4...4
+        } else if magnitude < 10 {
+            fraction = 3...4
+        } else {
+            fraction = 2...2
+        }
+        return rate.formatted(
+            .number
+                .locale(locale)
+                .precision(.fractionLength(fraction))
+                .grouping(.automatic)
+        )
+    }
+
     static func loadCachedUSDRates() -> [String: Double]? {
         guard let data = UserDefaults.shared.data(forKey: "cachedExchangeRates"),
               let payload = try? JSONDecoder().decode(CachedRatesPayload.self, from: data),
@@ -149,6 +160,10 @@ enum TiloQuickConvert {
             return nil
         }
         return payload.rates
+    }
+
+    static func currencySymbol(for code: String) -> String {
+        BanknoteCatalog.currencySymbol(for: code)
     }
 
     private static func convertUsingPairRate(
@@ -177,42 +192,18 @@ enum TiloQuickConvert {
 
     private static func formatNumber(_ amount: Double, currencyCode: String) -> String {
         if zeroDecimalCurrencies.contains(currencyCode) {
-            return groupingFormatter.string(from: NSNumber(value: amount.rounded()))
-                ?? String(format: "%.0f", amount)
+            return amount.rounded().formatted(
+                .number
+                    .locale(locale)
+                    .precision(.fractionLength(0))
+                    .grouping(.automatic)
+            )
         }
-        return twoDecimalFormatter.string(from: NSNumber(value: amount))
-            ?? String(format: "%.2f", amount)
-    }
-
-    static func currencySymbol(for code: String) -> String {
-        switch code.uppercased() {
-        case "USD", "CAD", "AUD", "NZD", "SGD", "HKD", "MXN", "ARS", "CLP", "COP": return "$"
-        case "EUR": return "€"
-        case "GBP": return "£"
-        case "JPY", "CNY": return "¥"
-        case "KRW": return "₩"
-        case "INR": return "₹"
-        case "RUB": return "₽"
-        case "THB": return "฿"
-        case "CHF": return "Fr"
-        case "SEK", "NOK", "DKK", "ISK": return "kr"
-        case "PLN": return "zł"
-        case "CZK": return "Kč"
-        case "HUF": return "Ft"
-        case "TRY": return "₺"
-        case "ZAR": return "R"
-        case "BRL": return "R$"
-        case "ILS": return "₪"
-        case "AED", "SAR", "QAR": return "﷼"
-        case "PHP": return "₱"
-        case "MYR": return "RM"
-        case "IDR": return "Rp"
-        case "VND": return "₫"
-        case "EGP": return "E£"
-        case "NGN": return "₦"
-        case "KES", "UGX", "TZS": return "Sh"
-        case "PKR", "LKR", "NPR": return "Rs"
-        default: return code.uppercased()
-        }
+        return amount.formatted(
+            .number
+                .locale(locale)
+                .precision(.fractionLength(2))
+                .grouping(.automatic)
+        )
     }
 }

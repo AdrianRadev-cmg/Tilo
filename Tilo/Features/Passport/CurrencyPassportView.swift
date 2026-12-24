@@ -13,14 +13,24 @@ struct CurrencyPassportView: View {
     var onClose: () -> Void
 
     @State private var store = CurrencyPassportStore.shared
+    @State private var newlyUnlockedCode: String?
+
+    init(
+        onOpenConvert: @escaping () -> Void,
+        onConvertCurrency: @escaping (String) -> Void,
+        onClose: @escaping () -> Void
+    ) {
+        self.onOpenConvert = onOpenConvert
+        self.onConvertCurrency = onConvertCurrency
+        self.onClose = onClose
+        _newlyUnlockedCode = State(initialValue: CurrencyPassportStore.shared.latestUnlock?.currencyCode)
+    }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedYearFilter: String = "all"
     @State private var selectedStamp: CurrencyStamp?
     @State private var showShareSheet = false
-    @State private var newlyUnlockedCode: String?
 
     private var selectedYear: Int? {
         Int(selectedYearFilter)
@@ -45,10 +55,15 @@ struct CurrencyPassportView: View {
 
             VStack(spacing: 16) {
                 topBar
-                header
-                statsStrip
-                yearPicker
-                stampContent
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        header
+                        statsStrip
+                        yearPicker
+                        stampContent
+                    }
+                    .padding(.bottom, 16)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -66,7 +81,7 @@ struct CurrencyPassportView: View {
                 },
                 onClose: { selectedStamp = nil }
             )
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .accessibilityAddTraits(.isModal)
         }
@@ -83,12 +98,10 @@ struct CurrencyPassportView: View {
             .accessibilityAddTraits(.isModal)
         }
         .onAppear {
-            newlyUnlockedCode = store.latestUnlock?.currencyCode
-        }
-        .transaction { transaction in
-            if reduceMotion {
-                transaction.animation = nil
+            if let code = store.latestUnlock?.currencyCode {
+                newlyUnlockedCode = code
             }
+            store.consumeLatestUnlock()
         }
     }
 
@@ -166,6 +179,7 @@ struct CurrencyPassportView: View {
                     statsHairlineVertical
                     statColumn(value: conversions, label: "Conversions")
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.vertical, 14)
@@ -174,7 +188,7 @@ struct CurrencyPassportView: View {
                 .glassEffect(in: .rect(cornerRadius: 16))
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(currencies) currencies, \(regions) regions, \(conversions) conversions")
+        .accessibilityLabel("\(currencies) \(currencies == 1 ? "currency" : "currencies"), \(regions) \(regions == 1 ? "region" : "regions"), \(conversions) \(conversions == 1 ? "conversion" : "conversions")")
     }
 
     private func statColumn(value: Int, label: String) -> some View {
@@ -193,8 +207,7 @@ struct CurrencyPassportView: View {
     private var statsHairlineVertical: some View {
         Rectangle()
             .fill(Color.white.opacity(0.10))
-            .frame(width: 0.5)
-            .padding(.vertical, 4)
+            .frame(width: 0.5, height: 32)
     }
 
     private var statsHairlineHorizontal: some View {
@@ -228,10 +241,8 @@ struct CurrencyPassportView: View {
                 .foregroundColor(.white.opacity(0.6))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView(showsIndicators: false) {
-                stampGrid
-                    .padding(.bottom, 12)
-            }
+            stampGrid
+                .padding(.bottom, 12)
         }
     }
 
@@ -269,8 +280,6 @@ struct CurrencyPassportView: View {
 
     private var emptyState: some View {
         VStack(spacing: 20) {
-            Spacer(minLength: 12)
-
             HStack(spacing: 16) {
                 CurrencyStampView(currencyCode: "GBP", width: 92, presentation: .ghost, appliesTilt: false)
                 CurrencyStampView(currencyCode: "EUR", width: 92, presentation: .ghost, appliesTilt: false)
@@ -301,10 +310,9 @@ struct CurrencyPassportView: View {
             .padding(.horizontal, 24)
             .accessibilityLabel("Convert a currency")
             .accessibilityHint("Double tap to return to Convert")
-
-            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 24)
     }
 
     private func glassIconButton(
@@ -319,7 +327,7 @@ struct CurrencyPassportView: View {
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
-                .glassEffect()
+                .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel(label)

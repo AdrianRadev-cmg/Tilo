@@ -1,9 +1,9 @@
 //
 //  TiloLiveActivityAttributes.swift
-//  TiloWidget
+//  Tilo
 //
 //  Shared ActivityKit attributes and cheat-sheet builder for Landing Mode.
-//  Keep this file identical to Tilo/Shared/TiloLiveActivityAttributes.swift.
+//  Keep Tilo/Shared and TiloWidget copies byte-identical.
 //
 
 import ActivityKit
@@ -42,46 +42,6 @@ enum TiloLiveActivityCheatSheet {
     private static let zeroDecimalCurrencies: Set<String> = [
         "JPY", "KRW", "VND", "IDR", "CLP", "ISK", "HUF"
     ]
-
-    private static let groupingFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 0
-        return formatter
-    }()
-
-    private static let twoDecimalFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        return formatter
-    }()
-
-    private static let rateFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        return formatter
-    }()
-
-    private static let compactRateFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = 1
-        formatter.maximumFractionDigits = 1
-        return formatter
-    }()
 
     /// Smart Lock Screen amounts scaled to the local (target) currency.
     static func smartDenominations(for currencyCode: String) -> [Double] {
@@ -227,7 +187,9 @@ enum TiloLiveActivityCheatSheet {
             return "Rp"
         case "VND":
             return "₫"
-        case "AED", "SAR", "QAR":
+        case "AED":
+            return "د.إ"
+        case "SAR", "QAR":
             return "﷼"
         default:
             return code.uppercased()
@@ -235,31 +197,75 @@ enum TiloLiveActivityCheatSheet {
     }
 
     static func formatLocalAmount(_ amount: Double, currencyCode: String, symbol: String) -> String {
-        let number = formatNumber(amount, currencyCode: currencyCode)
+        let number = formatAmountNumber(amount, currencyCode: currencyCode)
         return prefixed(symbol: symbol, number: number, currencyCode: currencyCode)
     }
 
     static func formatHomeAmount(_ amount: Double, currencyCode: String, symbol: String) -> String {
-        let number: String
-        if zeroDecimalCurrencies.contains(currencyCode.uppercased()), amount >= 100 {
-            number = groupingFormatter.string(from: NSNumber(value: amount.rounded()))
-                ?? String(format: "%.0f", amount)
-        } else {
-            number = twoDecimalFormatter.string(from: NSNumber(value: amount))
-                ?? String(format: "%.2f", amount)
-        }
+        let number = formatAmountNumber(amount, currencyCode: currencyCode)
         return prefixed(symbol: symbol, number: number, currencyCode: currencyCode)
     }
 
-    static func formatRateLine(sourceCode: String, targetCode: String, rate: Double) -> String {
-        let formatted = rateFormatter.string(from: NSNumber(value: rate))
-            ?? String(format: "%.2f", rate)
-        return "1 \(sourceCode) = \(formatted) \(targetCode)"
+    /// Adaptive Lock Screen / expanded Island rate: `>=100` 0–2 dp, `>=1` 2 dp, `<1` 4 dp.
+    static func formatRate(_ rate: Double) -> String {
+        guard rate.isFinite else { return "—" }
+        let magnitude = abs(rate)
+        if magnitude >= 100 {
+            return formatDecimal(rate, fractionLength: 0...2)
+        }
+        if magnitude >= 1 {
+            return formatDecimal(rate, fractionLength: 2...2)
+        }
+        return formatDecimal(rate, fractionLength: 4...4)
     }
 
+    static func formatRateLine(sourceCode: String, targetCode: String, rate: Double) -> String {
+        "1 \(sourceCode) = \(formatRate(rate)) \(targetCode)"
+    }
+
+    /// Compact Island rate: `>=10_000` → `32k`, `>=100` 0–1 dp, `>=1` 2 dp, `<1` 3–4 dp.
     static func formatCompactRate(_ rate: Double) -> String {
-        compactRateFormatter.string(from: NSNumber(value: rate))
-            ?? String(format: "%.1f", rate)
+        guard rate.isFinite else { return "—" }
+        let magnitude = abs(rate)
+        if magnitude >= 10_000 {
+            let thousands = magnitude / 1_000
+            let formatted = formatDecimal(thousands, fractionLength: 0...0)
+            return rate < 0 ? "-\(formatted)k" : "\(formatted)k"
+        }
+        if magnitude >= 100 {
+            return formatDecimal(rate, fractionLength: 0...1)
+        }
+        if magnitude >= 1 {
+            return formatDecimal(rate, fractionLength: 2...2)
+        }
+        if magnitude >= 0.01 {
+            return formatDecimal(rate, fractionLength: 3...3)
+        }
+        return formatDecimal(rate, fractionLength: 4...4)
+    }
+
+    static func compactLeadingLabel(
+        sourceSymbol: String,
+        targetSymbol: String,
+        targetCode: String
+    ) -> String {
+        if sourceSymbol.count == 1 && targetSymbol.count == 1 {
+            return "\(sourceSymbol)→\(targetSymbol)"
+        }
+        return targetCode
+    }
+
+    static func bannerOverline(destinationLabel: String) -> String {
+        let trimmed = destinationLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            return "TILO · LANDING MODE"
+        }
+        return "TILO · \(trimmed.uppercased())"
+    }
+
+    static func formatFeePill(_ percent: Double) -> String {
+        let formatted = formatDecimal(percent, fractionLength: 0...1)
+        return "+\(formatted)% fee"
     }
 
     static func cheatSheetPair(
@@ -274,13 +280,27 @@ enum TiloLiveActivityCheatSheet {
         return "\(local) → \(home)"
     }
 
-    private static func formatNumber(_ amount: Double, currencyCode: String) -> String {
+    private static func formatAmountNumber(_ amount: Double, currencyCode: String) -> String {
         if zeroDecimalCurrencies.contains(currencyCode.uppercased()) || amount.rounded() == amount {
-            return groupingFormatter.string(from: NSNumber(value: amount))
-                ?? String(format: "%.0f", amount)
+            return formatDecimal(amount, fractionLength: 0...0)
         }
-        return twoDecimalFormatter.string(from: NSNumber(value: amount))
-            ?? String(format: "%.2f", amount)
+        let magnitude = abs(amount)
+        if magnitude >= 100 {
+            return formatDecimal(amount, fractionLength: 0...2)
+        }
+        if magnitude >= 1 {
+            return formatDecimal(amount, fractionLength: 2...2)
+        }
+        return formatDecimal(amount, fractionLength: 4...4)
+    }
+
+    private static func formatDecimal(_ value: Double, fractionLength: ClosedRange<Int>) -> String {
+        value.formatted(
+            .number
+                .locale(locale)
+                .grouping(.automatic)
+                .precision(.fractionLength(fractionLength))
+        )
     }
 
     private static func prefixed(symbol: String, number: String, currencyCode: String) -> String {

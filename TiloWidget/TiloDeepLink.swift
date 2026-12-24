@@ -13,6 +13,7 @@ enum TiloDeepLink: String, Equatable, Sendable, CaseIterable {
     case convert
     case scan
     case landing
+    case markup
     case pro
     case widgetTap = "widget-tap"
 
@@ -25,7 +26,7 @@ enum TiloDeepLink: String, Equatable, Sendable, CaseIterable {
         URL(string: "\(Self.scheme)://\(host)")!
     }
 
-    /// Parses `tilo://convert`, `tilo://scan`, `tilo://landing`, `tilo://pro`, and `tilo://widget-tap`.
+    /// Parses `tilo://convert`, `tilo://scan`, `tilo://landing`, `tilo://markup`, `tilo://pro`, and `tilo://widget-tap`.
     static func parse(_ url: URL) -> TiloDeepLink? {
         guard url.scheme?.lowercased() == scheme else { return nil }
 

@@ -7,10 +7,6 @@
 
 import Foundation
 
-extension Notification.Name {
-    static let tiloDeepLink = Notification.Name("tiloDeepLink")
-}
-
 /// Shared navigation trigger so Shortcuts and Control Centre open the exact Tilo screen.
 @MainActor
 @Observable
@@ -29,7 +25,6 @@ final class AppNavigationRouter {
         pending = link
         generation += 1
         TiloPendingRoute.store(link)
-        NotificationCenter.default.post(name: .tiloDeepLink, object: link.host)
     }
 
     func consume() -> TiloDeepLink? {

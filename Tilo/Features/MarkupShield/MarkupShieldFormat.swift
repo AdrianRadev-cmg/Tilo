@@ -10,7 +10,7 @@ import Foundation
 enum MarkupShieldFormat {
     static let locale = Locale(identifier: "en_GB")
 
-    private static let zeroDecimalCurrencies: Set<String> = [
+    static let zeroDecimalCurrencies: Set<String> = [
         "JPY", "KRW", "VND", "IDR", "CLP"
     ]
 
@@ -52,21 +52,38 @@ enum MarkupShieldFormat {
         return formatter
     }()
 
-    private static let inputFormatter: NumberFormatter = {
+    private static let rateFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = false
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 4
         formatter.maximumFractionDigits = 4
         return formatter
     }()
 
+    private static let smallRateFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 4
+        formatter.maximumFractionDigits = 6
+        return formatter
+    }()
+
+    private static let currentLocaleInputFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale.current
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        return formatter
+    }()
+
     static func amount(_ value: Double, currencyCode: String) -> String {
-        let formatter = zeroDecimalCurrencies.contains(currencyCode)
-            ? zeroDecimalFormatter
-            : amountFormatter
+        let formatter = isZeroDecimal(currencyCode) ? zeroDecimalFormatter : amountFormatter
         let number = formatter.string(from: NSNumber(value: value))
-            ?? String(format: zeroDecimalCurrencies.contains(currencyCode) ? "%.0f" : "%.2f", value)
+            ?? String(format: isZeroDecimal(currencyCode) ? "%.0f" : "%.2f", value)
         let symbol = currencySymbol(for: currencyCode)
         if symbol == currencyCode {
             return "\(number) \(currencyCode)"
@@ -75,11 +92,17 @@ enum MarkupShieldFormat {
     }
 
     static func plainAmount(_ value: Double, currencyCode: String) -> String {
-        let formatter = zeroDecimalCurrencies.contains(currencyCode)
-            ? zeroDecimalFormatter
-            : amountFormatter
+        let formatter = isZeroDecimal(currencyCode) ? zeroDecimalFormatter : amountFormatter
         return formatter.string(from: NSNumber(value: value))
-            ?? String(format: zeroDecimalCurrencies.contains(currencyCode) ? "%.0f" : "%.2f", value)
+            ?? String(format: isZeroDecimal(currencyCode) ? "%.0f" : "%.2f", value)
+    }
+
+    static func exchangeRate(_ rate: Double) -> String {
+        let formatter = abs(rate) < 0.01 ? smallRateFormatter : rateFormatter
+        let fallback = abs(rate) < 0.01
+            ? String(format: "%.6f", rate)
+            : String(format: "%.4f", rate)
+        return formatter.string(from: NSNumber(value: rate)) ?? fallback
     }
 
     static func percent(_ value: Double) -> String {
@@ -105,44 +128,60 @@ enum MarkupShieldFormat {
         return percent(0)
     }
 
+    static func placeholder(for currencyCode: String) -> String {
+        isZeroDecimal(currencyCode) ? "0" : "0.00"
+    }
+
+    static func isZeroDecimal(_ currencyCode: String) -> Bool {
+        zeroDecimalCurrencies.contains(currencyCode)
+    }
+
+    /// Parses typed amounts from `.decimalPad`, including comma-decimal locales.
     static func parseAmount(_ text: String) -> Double? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let number = inputFormatter.number(from: trimmed) {
-            return number.doubleValue
+        var token = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: "\u{202F}", with: "")
+            .replacingOccurrences(of: " ", with: "")
+
+        guard !token.isEmpty else { return nil }
+
+        for symbol in ["£", "€", "$", "¥", "₩"] {
+            token = token.replacingOccurrences(of: symbol, with: "")
         }
-        let normalised = trimmed
-            .replacingOccurrences(of: ",", with: "")
-            .replacingOccurrences(of: "£", with: "")
-            .replacingOccurrences(of: "€", with: "")
-            .replacingOccurrences(of: "$", with: "")
-        return Double(normalised)
+        token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return nil }
+
+        if let current = currentLocaleInputFormatter.number(from: token) {
+            return current.doubleValue
+        }
+
+        if let parsed = PriceTextParser.parseAmount(token) {
+            return parsed
+        }
+
+        if let loneCommaDecimal = parseLoneCommaDecimal(token) {
+            return loneCommaDecimal
+        }
+
+        return Double(token.replacingOccurrences(of: ",", with: ""))
     }
 
     static func currencySymbol(for code: String) -> String {
-        switch code {
-        case "USD", "CAD", "AUD", "NZD", "SGD", "HKD", "MXN", "ARS", "CLP", "COP": return "$"
-        case "EUR": return "€"
-        case "GBP": return "£"
-        case "JPY", "CNY": return "¥"
-        case "KRW": return "₩"
-        case "INR": return "₹"
-        case "RUB": return "₽"
-        case "THB": return "฿"
-        case "CHF": return "Fr"
-        case "SEK", "NOK", "DKK", "ISK": return "kr"
-        case "PLN": return "zł"
-        case "CZK": return "Kč"
-        case "HUF": return "Ft"
-        case "TRY": return "₺"
-        case "ZAR": return "R"
-        case "BRL": return "R$"
-        case "ILS": return "₪"
-        case "PHP": return "₱"
-        case "MYR": return "RM"
-        case "IDR": return "Rp"
-        case "VND": return "₫"
-        default: return code
+        BanknoteCatalog.currencySymbol(for: code)
+    }
+
+    /// `"95,40"` / `"2,5"` with no `.` is a decimal comma, never a thousands group.
+    private static func parseLoneCommaDecimal(_ token: String) -> Double? {
+        guard !token.contains("."), token.contains(",") else { return nil }
+        let parts = token.split(separator: ",", omittingEmptySubsequences: false)
+        guard parts.count == 2,
+              parts[0].allSatisfy(\.isNumber),
+              (1...2).contains(parts[1].count),
+              parts[1].allSatisfy(\.isNumber)
+        else {
+            return nil
         }
+        return Double("\(parts[0]).\(parts[1])")
     }
 }

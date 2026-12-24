@@ -116,6 +116,78 @@ final class LandingModeTests: XCTestCase {
         XCTAssertNil(CountryCurrencyMapper.currencyCode(forCountry: ""))
     }
 
+    func testAdaptiveRateFormattingForHighAndLowUnitPairs() {
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatRate(194.2), "194.2")
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatRate(32_450), "32,450")
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatRate(0.0052), "0.0052")
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.formatRateLine(sourceCode: "GBP", targetCode: "JPY", rate: 194.2),
+            "1 GBP = 194.2 JPY"
+        )
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.formatRateLine(sourceCode: "JPY", targetCode: "GBP", rate: 0.0052),
+            "1 JPY = 0.0052 GBP"
+        )
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.formatRateLine(sourceCode: "VND", targetCode: "GBP", rate: 0.000031),
+            "1 VND = 0.0000 GBP"
+        )
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.formatRateLine(sourceCode: "GBP", targetCode: "VND", rate: 32_450),
+            "1 GBP = 32,450 VND"
+        )
+    }
+
+    func testCompactRateFormattingForIsland() {
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(194.2), "194.2")
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(32_450), "32k")
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(12.5), "12.50")
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(0.0052), "0.0052")
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(0.152), "0.152")
+    }
+
+    func testCompactLeadingUsesSymbolsOnlyWhenBothAreSingleCharacter() {
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.compactLeadingLabel(
+                sourceSymbol: "£",
+                targetSymbol: "¥",
+                targetCode: "JPY"
+            ),
+            "£→¥"
+        )
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.compactLeadingLabel(
+                sourceSymbol: "£",
+                targetSymbol: "Rp",
+                targetCode: "IDR"
+            ),
+            "IDR"
+        )
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.compactLeadingLabel(
+                sourceSymbol: "د.إ",
+                targetSymbol: "£",
+                targetCode: "GBP"
+            ),
+            "GBP"
+        )
+    }
+
+    func testBannerOverlineUsesDestinationOrFallsBack() {
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.bannerOverline(destinationLabel: "Japan"),
+            "TILO · JAPAN"
+        )
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.bannerOverline(destinationLabel: "  "),
+            "TILO · LANDING MODE"
+        )
+    }
+
+    func testAEDUsesDirhamSymbol() {
+        XCTAssertEqual(TiloLiveActivityCheatSheet.currencySymbol(for: "AED"), "د.إ")
+    }
+
     func testDestinationLabelUsesCountryNameWhenKnown() {
         XCTAssertEqual(
             CountryCurrencyMapper.destinationLabel(forCountry: "JP", currencyCode: "JPY"),

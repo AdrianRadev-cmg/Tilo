@@ -167,7 +167,9 @@ struct HomeView: View {
     @State private var hasTrackedWidgetNudgeShown: Bool = false
     @State private var showCameraScanner: Bool = false
     @State private var showBanknoteStack: Bool = false
+    @State private var showTerminalCheck: Bool = false
     @State private var passport = CurrencyPassportStore.shared
+    @State private var cardFeeSettings = CardFeeSettings.shared
     @State private var stampToastCode: String?
     @State private var stampToastGeneration = 0
     
@@ -468,7 +470,7 @@ struct HomeView: View {
     }
     
     @discardableResult
-    private func updateConversion() async -> Bool {
+    private func updateConversion(trackAnalytics: Bool = true) async -> Bool {
         // Don't update if bottom card is being edited
         guard !isEditingBottomCard else { return false }
         
@@ -483,15 +485,16 @@ struct HomeView: View {
             
             // Convert amount from top card to bottom card
             if let converted = await exchangeService.convert(amount: fromAmount, from: fromCurrencyCode, to: toCurrencyCode) {
-                toAmount = converted
+                toAmount = feeAdjustedDestinationAmount(converted)
                 didConvert = true
                 
-                // Track conversion
-                Analytics.shared.track(Analytics.Event.conversionPerformed, with: [
-                    "from_currency": fromCurrencyCode,
-                    "to_currency": toCurrencyCode,
-                    "amount": fromAmount
-                ])
+                if trackAnalytics {
+                    Analytics.shared.track(Analytics.Event.conversionPerformed, with: [
+                        "from_currency": fromCurrencyCode,
+                        "to_currency": toCurrencyCode,
+                        "amount": fromAmount
+                    ])
+                }
             }
             
             // Update widget with new rate
@@ -525,7 +528,7 @@ struct HomeView: View {
             rateLastFetched = Date() // Track when rate was actually fetched
             
             // Convert amount from bottom card to top card (reverse)
-            if let converted = await exchangeService.convert(amount: toAmount, from: toCurrencyCode, to: fromCurrencyCode) {
+            if let converted = await exchangeService.convert(amount: midMarketLocalAmount(fromDisplayed: toAmount), from: toCurrencyCode, to: fromCurrencyCode) {
                 fromAmount = converted
                 didConvert = true
             }
@@ -715,6 +718,93 @@ struct HomeView: View {
         .accessibilityLabel("Pocket notes")
         .accessibilityHint("Double tap to view banknotes for the current currency")
     }
+
+    private var markupShieldButton: some View {
+        Button {
+            showTerminalCheck = true
+        } label: {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.body.weight(.semibold))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .background(
+                    Color.clear
+                        .glassEffect(
+                            .regular.tint(Color.white.opacity(0.12)),
+                            in: .circle
+                        )
+                )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Markup Shield")
+        .accessibilityHint("Double tap to check an ATM or card terminal quote")
+    }
+
+    private var cardFeePill: some View {
+        Button {
+            showTerminalCheck = true
+        } label: {
+            Text(cardFeeSettings.homePillLabel)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+                .background(
+                    Color.clear
+                        .glassEffect(
+                            .regular.tint(Color.white.opacity(0.10)),
+                            in: .capsule
+                        )
+                )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel(cardFeeSettings.homePillLabel)
+        .accessibilityHint("Double tap to open Markup Shield")
+    }
+
+    private var markupTrip: MarkupShieldTrip {
+        MarkupShieldTrip.resolve(
+            fromCode: fromCurrencyCode,
+            toCode: toCurrencyCode,
+            fromAmount: fromAmount,
+            toAmount: displayedLocalAmountForTrip,
+            fromToRate: exchangeRate,
+            localeHomeCode: LocaleCurrencyDefaults.getHomeCurrency().code
+        )
+    }
+
+    /// Local amount for Terminal Check, undoing any converter fee so the
+    /// sheet starts from the mid-market local total.
+    private var displayedLocalAmountForTrip: Double {
+        let localeHome = LocaleCurrencyDefaults.getHomeCurrency().code
+        if fromCurrencyCode != localeHome && toCurrencyCode == localeHome {
+            return fromAmount
+        }
+        return midMarketLocalAmount(fromDisplayed: toAmount)
+    }
+
+    private func feeAdjustedDestinationAmount(_ midMarketAmount: Double) -> Double {
+        guard cardFeeSettings.appliesFeeToMainConverter else { return midMarketAmount }
+        return MarkupShieldCalculator.feeAdjustedDestinationAmount(
+            midMarketAmount: midMarketAmount,
+            feePercent: cardFeeSettings.feePercent
+        )
+    }
+
+    private func midMarketLocalAmount(fromDisplayed displayed: Double) -> Double {
+        guard cardFeeSettings.appliesFeeToMainConverter else { return displayed }
+        let multiplier = cardFeeSettings.converterFeeMultiplier
+        guard multiplier > 0 else { return displayed }
+        return displayed * multiplier
+    }
+
+    private func refreshConversionForFeeChange() {
+        Task {
+            _ = await updateConversion(trackAnalytics: false)
+        }
+    }
     
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -860,7 +950,7 @@ struct HomeView: View {
                             // SwapButton centered and always on top
                                 SwapButton(action: swapCurrencies)
                         }
-                        .padding(.top, networkMonitor.isConnected ? min(40, geometry.size.height * 0.05) : 0)
+                        .padding(.top, networkMonitor.isConnected ? min(64, max(56, geometry.size.height * 0.07)) : 8)
                         
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
@@ -957,12 +1047,22 @@ struct HomeView: View {
                 .ignoresSafeArea(.keyboard) // Prevent layout jump when keyboard opens/closes
             }
             .overlay(alignment: .topTrailing) {
-                HStack(spacing: 8) {
-                    banknoteButton
-                    cameraScannerButton
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        markupShieldButton
+                        banknoteButton
+                        cameraScannerButton
+                    }
                 }
                 .padding(.top, 8)
                 .padding(.trailing, 16)
+            }
+            .overlay(alignment: .topLeading) {
+                if cardFeeSettings.appliesFeeToMainConverter {
+                    cardFeePill
+                        .padding(.top, 8)
+                        .padding(.leading, 16)
+                }
             }
             .overlay(alignment: .top) {
                 if let stampToastCode {
@@ -1018,6 +1118,31 @@ struct HomeView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .accessibilityAddTraits(.isModal)
+            }
+            .sheet(isPresented: $showTerminalCheck, onDismiss: refreshConversionForFeeChange) {
+                TerminalCheckSheet(
+                    homeCode: markupTrip.homeCode,
+                    localCode: markupTrip.localCode,
+                    initialLocalAmount: markupTrip.localAmount,
+                    initialMidMarketRate: markupTrip.midMarketRateLocalToHome,
+                    onClose: { showTerminalCheck = false }
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .accessibilityAddTraits(.isModal)
+            }
+            .onChange(of: cardFeeSettings.includeFeeInMainConverter) { _, _ in
+                refreshConversionForFeeChange()
+            }
+            .onChange(of: cardFeeSettings.preset) { _, _ in
+                if cardFeeSettings.includeFeeInMainConverter {
+                    refreshConversionForFeeChange()
+                }
+            }
+            .onChange(of: cardFeeSettings.customPercent) { _, _ in
+                if cardFeeSettings.includeFeeInMainConverter {
+                    refreshConversionForFeeChange()
+                }
             }
             
             MultiCurrencyView()

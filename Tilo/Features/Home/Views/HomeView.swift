@@ -722,6 +722,11 @@ struct HomeView: View {
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
                                 state: WidgetNudgeStore.currentState,
+                                fromCode: fromCurrencyCode,
+                                fromFlag: fromFlagEmoji,
+                                toCode: toCurrencyCode,
+                                toFlag: toFlagEmoji,
+                                exchangeRate: exchangeRate,
                                 onShowMeHow: handleWidgetNudgeShowMeHow,
                                 onNotNow: handleWidgetNudgeNotNow
                             )

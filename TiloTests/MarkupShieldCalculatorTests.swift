@@ -322,6 +322,42 @@ final class MarkupShieldCalculatorTests: XCTestCase {
         )
     }
 
+    func testHomeToLocalConverterFeeReducesLocalReceived() {
+        let displayed = MarkupShieldCalculator.applyConverterFee(
+            midMarketConverted: 117,
+            feePercent: 3,
+            destinationIsHome: false
+        )
+        XCTAssertEqual(displayed, 117 / 1.03, accuracy: 0.0001)
+        XCTAssertEqual(
+            MarkupShieldCalculator.midMarketAmountBeforeFee(
+                displayed: displayed,
+                feePercent: 3,
+                displayedIsHomeCost: false
+            ),
+            117,
+            accuracy: 0.0001
+        )
+    }
+
+    func testLocalToHomeConverterFeeIncreasesHomeCost() {
+        let displayed = MarkupShieldCalculator.applyConverterFee(
+            midMarketConverted: 85,
+            feePercent: 3,
+            destinationIsHome: true
+        )
+        XCTAssertEqual(displayed, 87.55, accuracy: 0.0001)
+        XCTAssertEqual(
+            MarkupShieldCalculator.midMarketAmountBeforeFee(
+                displayed: displayed,
+                feePercent: 3,
+                displayedIsHomeCost: true
+            ),
+            85,
+            accuracy: 0.0001
+        )
+    }
+
     func testTripResolveUsesBottomCardAsLocalByDefault() {
         let trip = MarkupShieldTrip.resolve(
             fromCode: "GBP",

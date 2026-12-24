@@ -2,10 +2,22 @@
 //  WidgetNudgeStore.swift
 //  Tilo
 //
-//  Persistence for the Convert-tab widget discovery nudge.
+//  Persistence and presentation state for the Convert-tab widget discovery nudge.
 //
 
 import Foundation
+
+/// Presentation states for the widget nudge. PR 3 can swap CTAs without restructuring the view.
+enum WidgetNudgeState: Equatable {
+    /// Free user who has not installed a widget yet.
+    case freeDiscovery
+    /// Early adopter with complimentary access.
+    case grandfathered
+    /// Free user for whom widgets will sit behind Pro in a later PR.
+    case proLocked
+    /// Paid Pro user.
+    case proUnlocked
+}
 
 enum WidgetNudgeStore {
     private static let defaults = UserDefaults.standard
@@ -20,6 +32,17 @@ enum WidgetNudgeStore {
 
     static var hasInstalledWidget: Bool {
         SharedCurrencyDataManager.shared.hasInstalledWidget
+    }
+
+    /// Current entitlement mapping from the shared App Group Pro flag.
+    static var currentState: WidgetNudgeState {
+        if defaults.bool(forKey: "tiloPro.isGrandfathered") || defaults.bool(forKey: "isEarlyAdopter") {
+            return .grandfathered
+        }
+        if Analytics.currentIsPro {
+            return .proUnlocked
+        }
+        return .proLocked
     }
 
     static var isEligible: Bool {

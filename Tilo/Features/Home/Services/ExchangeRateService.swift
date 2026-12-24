@@ -48,7 +48,7 @@ struct HistoricalRate: Codable, Sendable, Equatable {
     let rate: Double
 }
 
-enum HistoricalTimeframe: String, CaseIterable, Identifiable, Sendable {
+enum HistoricalTimeframe: String, CaseIterable, Identifiable, Hashable, Sendable {
     case oneWeek = "1W"
     case oneMonth = "1M"
     case threeMonths = "3M"

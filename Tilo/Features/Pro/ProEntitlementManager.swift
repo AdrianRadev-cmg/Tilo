@@ -272,6 +272,7 @@ final class ProEntitlementManager {
         isPro = isPurchased || isGrandfathered
         persistSharedProFlag()
         WidgetCenter.shared.reloadTimelines(ofKind: "TiloWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "TiloStandByWidget")
     }
 
     private func persistSharedProFlag() {

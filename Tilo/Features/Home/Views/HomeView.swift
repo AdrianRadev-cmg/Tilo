@@ -171,6 +171,7 @@ struct HomeView: View {
     @State private var passport = CurrencyPassportStore.shared
     @State private var cardFeeSettings = CardFeeSettings.shared
     @State private var landingMode = LandingModeManager.shared
+    @State private var navigation = AppNavigationRouter.shared
     @State private var showLandingMode = false
     @State private var stampToastCode: String?
     @State private var stampToastGeneration = 0
@@ -221,8 +222,9 @@ struct HomeView: View {
         
         SharedCurrencyDataManager.shared.currentCurrencyPair = currencyPair
         
-        // Reload widget timeline
+        // Reload widget timelines
         WidgetCenter.shared.reloadTimelines(ofKind: "TiloWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "TiloStandByWidget")
 
         refreshLandingModeIfNeeded()
     }
@@ -1157,6 +1159,7 @@ struct HomeView: View {
                 checkForReviewPrompt()
                 refreshWidgetNudgeVisibility()
                 landingMode.handleAppBecameActive()
+                applyPendingNavigation()
             }
             .sheet(isPresented: $showWidgetGuide) {
                 WidgetGuideView()
@@ -1314,6 +1317,67 @@ struct HomeView: View {
             if newValue != nil {
                 applyPassportConvertRequest()
             }
+        }
+        .onChange(of: navigation.generation) { _, _ in
+            applyPendingNavigation()
+        }
+    }
+
+    /// Opens Convert, the price scanner, Landing Mode, or Markup Shield from Shortcuts, controls, and deep links.
+    private func applyPendingNavigation() {
+        let requestedGeneration = navigation.generation
+        guard let link = navigation.consume() else { return }
+
+        Task { @MainActor in
+            let hadModal = dismissConflictingPresentations(except: link) || selectedTab == 3
+            if hadModal {
+                try? await Task.sleep(for: .milliseconds(350))
+            }
+            guard navigation.generation == requestedGeneration else { return }
+            presentDeepLink(link)
+        }
+    }
+
+    @discardableResult
+    private func dismissConflictingPresentations(except link: TiloDeepLink) -> Bool {
+        let paywallOpen = PaywallPresenter.shared.isPresented
+        let hadModal = showCameraScanner
+            || showBanknoteStack
+            || showTerminalCheck
+            || showLandingMode
+            || showWidgetGuide
+            || showSatisfactionPrompt
+            || paywallOpen
+
+        showCameraScanner = false
+        showBanknoteStack = false
+        showTerminalCheck = false
+        showLandingMode = false
+        showWidgetGuide = false
+        showSatisfactionPrompt = false
+        if link != .pro {
+            PaywallPresenter.shared.dismiss()
+        }
+        return hadModal
+    }
+
+    private func presentDeepLink(_ link: TiloDeepLink) {
+        switch link {
+        case .convert, .widgetTap:
+            handleConvertDeepLink()
+        case .scan:
+            selectedTab = 0
+            showLandingMode = false
+            showCameraScanner = true
+        case .landing:
+            selectedTab = 0
+            showLandingMode = true
+        case .markup:
+            selectedTab = 0
+            showLandingMode = false
+            showTerminalCheck = true
+        case .pro:
+            PaywallPresenter.shared.present(source: "widget")
         }
     }
 

@@ -297,7 +297,10 @@ final class LandingModeManager {
         guard autoDetectOnArrival else { return }
         switch arrivalDetector.authorizationStatus {
         case .denied, .restricted:
-            statusMessage = "Location is off for Tilo. Open Settings to allow arrival detection."
+            // The auto-detect card already shows the denied note and Open Settings.
+            if statusMessage?.contains("Location is off") == true {
+                statusMessage = nil
+            }
         case .authorizedWhenInUse, .authorizedAlways:
             if statusMessage?.contains("Location is off") == true {
                 statusMessage = nil

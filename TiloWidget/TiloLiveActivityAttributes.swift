@@ -206,7 +206,8 @@ enum TiloLiveActivityCheatSheet {
         return prefixed(symbol: symbol, number: number, currencyCode: currencyCode)
     }
 
-    /// Adaptive Lock Screen / expanded Island rate: `>=100` 0–2 dp, `>=1` 2 dp, `<1` 4 dp.
+    /// Adaptive Lock Screen / expanded Island rate: `>=100` 0–2 dp, `>=1` 2 dp, `<1` 4 dp,
+    /// and magnitude-scaled decimals below `0.01` so tiny FX rates never collapse to zero.
     static func formatRate(_ rate: Double) -> String {
         guard rate.isFinite else { return "—" }
         let magnitude = abs(rate)
@@ -215,6 +216,9 @@ enum TiloLiveActivityCheatSheet {
         }
         if magnitude >= 1 {
             return formatDecimal(rate, fractionLength: 2...2)
+        }
+        if magnitude > 0 && magnitude < 0.01 {
+            return formatSmallMagnitude(rate)
         }
         return formatDecimal(rate, fractionLength: 4...4)
     }
@@ -240,6 +244,9 @@ enum TiloLiveActivityCheatSheet {
         }
         if magnitude >= 0.01 {
             return formatDecimal(rate, fractionLength: 3...3)
+        }
+        if magnitude > 0 {
+            return formatSmallMagnitude(rate)
         }
         return formatDecimal(rate, fractionLength: 4...4)
     }
@@ -291,7 +298,23 @@ enum TiloLiveActivityCheatSheet {
         if magnitude >= 1 {
             return formatDecimal(amount, fractionLength: 2...2)
         }
+        if magnitude > 0 && magnitude < 0.01 {
+            return formatSmallMagnitude(amount)
+        }
         return formatDecimal(amount, fractionLength: 4...4)
+    }
+
+    /// Enough decimals for values such as `0.000031` to stay non-zero, capped at 8 places.
+    static func smallMagnitudeFractionDigits(for magnitude: Double) -> Int {
+        let safeMagnitude = abs(magnitude)
+        guard safeMagnitude > 0, safeMagnitude.isFinite else { return 4 }
+        let decimals = Int(ceil(-log10(safeMagnitude))) + 2
+        return max(4, min(8, decimals))
+    }
+
+    private static func formatSmallMagnitude(_ value: Double) -> String {
+        let digits = smallMagnitudeFractionDigits(for: value)
+        return formatDecimal(value, fractionLength: 0...digits)
     }
 
     private static func formatDecimal(_ value: Double, fractionLength: ClosedRange<Int>) -> String {

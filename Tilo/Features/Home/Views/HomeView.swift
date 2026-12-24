@@ -234,12 +234,23 @@ struct HomeView: View {
                 targetCode: toCurrencyCode,
                 sourceSymbol: getCurrencySymbol(for: fromCurrencyCode),
                 targetSymbol: getCurrencySymbol(for: toCurrencyCode),
-                destinationLabel: toCurrencyName,
+                destinationLabel: landingDestinationLabel,
                 rate: exchangeRate,
                 isOffline: !networkMonitor.isConnected,
                 cardFeePercent: cardFeeSettings.feePercent
             )
         }
+    }
+
+    /// Prefer a detected country name so the banner stays `TILO · JAPAN`
+    /// instead of being overwritten by the currency name on rate refresh.
+    private var landingDestinationLabel: String {
+        if let country = landingMode.lastDetectedCountryCode,
+           CountryCurrencyMapper.currencyCode(forCountry: country) == toCurrencyCode,
+           let name = CountryCurrencyMapper.countryName(forCountry: country) {
+            return name
+        }
+        return toCurrencyName
     }
 
     private func applyDetectedLandingCurrency(_ code: String) {
@@ -1198,7 +1209,7 @@ struct HomeView: View {
                     targetCode: toCurrencyCode,
                     sourceSymbol: getCurrencySymbol(for: fromCurrencyCode),
                     targetSymbol: getCurrencySymbol(for: toCurrencyCode),
-                    destinationLabel: toCurrencyName,
+                    destinationLabel: landingDestinationLabel,
                     rate: exchangeRate,
                     isOffline: !networkMonitor.isConnected,
                     cardFeePercent: cardFeeSettings.feePercent,
@@ -1267,7 +1278,7 @@ struct HomeView: View {
                 landingTargetCode: toCurrencyCode,
                 landingSourceSymbol: getCurrencySymbol(for: fromCurrencyCode),
                 landingTargetSymbol: getCurrencySymbol(for: toCurrencyCode),
-                landingDestinationLabel: toCurrencyName,
+                landingDestinationLabel: landingDestinationLabel,
                 landingRate: exchangeRate,
                 landingIsOffline: !networkMonitor.isConnected,
                 landingCardFeePercent: cardFeeSettings.feePercent,

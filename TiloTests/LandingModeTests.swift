@@ -130,7 +130,13 @@ final class LandingModeTests: XCTestCase {
         )
         XCTAssertEqual(
             TiloLiveActivityCheatSheet.formatRateLine(sourceCode: "VND", targetCode: "GBP", rate: 0.000031),
-            "1 VND = 0.0000 GBP"
+            "1 VND = 0.000031 GBP"
+        )
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatRate(0.000031), "0.000031")
+        XCTAssertNotEqual(TiloLiveActivityCheatSheet.formatRate(0.000031), "0.0000")
+        XCTAssertEqual(
+            TiloLiveActivityCheatSheet.formatHomeAmount(0.000031, currencyCode: "GBP", symbol: "£"),
+            "£0.000031"
         )
         XCTAssertEqual(
             TiloLiveActivityCheatSheet.formatRateLine(sourceCode: "GBP", targetCode: "VND", rate: 32_450),
@@ -144,6 +150,8 @@ final class LandingModeTests: XCTestCase {
         XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(12.5), "12.50")
         XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(0.0052), "0.0052")
         XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(0.152), "0.152")
+        XCTAssertEqual(TiloLiveActivityCheatSheet.formatCompactRate(0.000031), "0.000031")
+        XCTAssertNotEqual(TiloLiveActivityCheatSheet.formatCompactRate(0.000031), "0.0000")
     }
 
     func testCompactLeadingUsesSymbolsOnlyWhenBothAreSingleCharacter() {

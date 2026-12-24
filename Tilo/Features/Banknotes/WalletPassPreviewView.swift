@@ -9,29 +9,22 @@ import SwiftUI
 
 struct WalletPassPreviewView: View {
     let request: WalletPassRequest
-    var onClose: () -> Void
+    let state: WalletPassPreviewState
+    var onRetry: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .title) private var passCorner: CGFloat = 18
+    private let passCorner: CGFloat = 18
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.18, green: 0.09, blue: 0.38),
-                    Color(red: 0.08, green: 0.03, blue: 0.15)
-                ],
-                startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
-            .ignoresSafeArea()
+            Color("grey800")
+                .ignoresSafeArea()
 
-            VStack(spacing: 20) {
+            VStack(spacing: 16) {
                 HStack {
                     Spacer()
                     Button {
-                        close()
+                        dismiss()
                     } label: {
                         Image(systemName: "xmark")
                             .font(.body.weight(.semibold))
@@ -44,39 +37,15 @@ struct WalletPassPreviewView: View {
                     .accessibilityHint("Double tap to return to pocket notes")
                 }
 
-                passCard
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Wallet preview")
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .accessibilityAddTraits(.isHeader)
-
-                    Text("Apple Wallet export activates once the Pass Type ID certificate is configured on Vercel.")
-                        .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.72))
-                        .fixedSize(horizontal: false, vertical: true)
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        passCard
+                        statusCopy
+                    }
+                    .padding(.bottom, 8)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: 0)
-
-                Button {
-                    close()
-                } label: {
-                    Text("Done")
-                        .font(.body.weight(.semibold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(TiloPurpleCTA.gradient)
-                        )
-                }
-                .buttonStyle(TiloPressableButtonStyle())
-                .accessibilityLabel("Done")
-                .accessibilityHint("Double tap to close the Wallet preview")
+                actionButtons
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -84,11 +53,6 @@ struct WalletPassPreviewView: View {
         }
         .preferredColorScheme(.dark)
         .accessibilityAddTraits(.isModal)
-        .transaction { transaction in
-            if reduceMotion {
-                transaction.animation = nil
-            }
-        }
     }
 
     private var passCard: some View {
@@ -111,7 +75,7 @@ struct WalletPassPreviewView: View {
                 .accessibilityAddTraits(.isHeader)
 
             if let rate = request.rate, rate > 0 {
-                Text("1 \(request.fromCode) = \(formattedRate(rate)) \(request.toCode)")
+                Text("1 \(request.fromCode) = \(BanknoteCatalog.formatRate(rate)) \(request.toCode)")
                     .font(.subheadline)
                     .foregroundColor(.white.opacity(0.82))
                     .monospacedDigit()
@@ -141,6 +105,7 @@ struct WalletPassPreviewView: View {
                         }
                     }
                     .frame(minHeight: 28)
+                    .accessibilityElement(children: .combine)
                 }
             }
 
@@ -169,46 +134,99 @@ struct WalletPassPreviewView: View {
                 .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
         )
         .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(passAccessibilityLabel)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tilo Quick Cheat-Sheet")
+    }
+
+    private var statusCopy: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Quick Cheat-Sheet")
+                .font(.headline)
+                .foregroundColor(.white)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(statusMessage)
+                .font(.subheadline)
+                .foregroundColor(.white.opacity(0.72))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        if state == .failed {
+            VStack(spacing: 10) {
+                Button {
+                    onRetry?()
+                    dismiss()
+                } label: {
+                    Text("Try again")
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(TiloPurpleCTA.gradient)
+                        )
+                }
+                .buttonStyle(TiloPressableButtonStyle())
+                .accessibilityLabel("Try again")
+                .accessibilityHint("Double tap to retry saving the cheat-sheet to Apple Wallet")
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Done")
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.white.opacity(0.10))
+                        )
+                }
+                .buttonStyle(TiloPressableButtonStyle())
+                .accessibilityLabel("Done")
+                .accessibilityHint("Double tap to close the Wallet preview")
+            }
+        } else {
+            Button {
+                dismiss()
+            } label: {
+                Text("Done")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(TiloPurpleCTA.gradient)
+                    )
+            }
+            .buttonStyle(TiloPressableButtonStyle())
+            .accessibilityLabel("Done")
+            .accessibilityHint("Double tap to close the Wallet preview")
+        }
+    }
+
+    private var statusMessage: String {
+        switch state {
+        case .comingSoon:
+            return "Keep this handy for quick mental maths. Apple Wallet export is coming soon."
+        case .failed:
+            return "Couldn't reach Apple Wallet right now. Check your connection and try again."
+        }
     }
 
     private var timestampCopy: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return "Updated \(formatter.string(from: request.updatedAt))"
-    }
-
-    private var passAccessibilityLabel: String {
-        var parts = [
-            "Tilo Quick Cheat-Sheet",
-            "\(request.fromName) to \(request.toName)"
-        ]
-        if let rate = request.rate, rate > 0 {
-            parts.append("1 \(request.fromCode) equals \(formattedRate(rate)) \(request.toCode)")
-        }
-        parts.append(timestampCopy)
-        return parts.joined(separator: ", ")
-    }
-
-    private func formattedRate(_ rate: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 4
-        formatter.maximumFractionDigits = 4
-        return formatter.string(from: NSNumber(value: rate)) ?? String(format: "%.4f", rate)
-    }
-
-    private func close() {
-        onClose()
-        dismiss()
+        "Updated \(BanknoteCatalog.formatTimestamp(request.updatedAt))"
     }
 }
 
-#Preview {
+#Preview("Coming soon") {
     WalletPassPreviewView(
         request: WalletPassRequest(
             fromCode: "JPY",
@@ -219,6 +237,22 @@ struct WalletPassPreviewView: View {
             updatedAt: Date(),
             denominations: [1_000, 5_000, 10_000]
         ),
-        onClose: {}
+        state: .comingSoon
+    )
+}
+
+#Preview("Failed") {
+    WalletPassPreviewView(
+        request: WalletPassRequest(
+            fromCode: "JPY",
+            fromName: "Japanese Yen",
+            toCode: "GBP",
+            toName: "British Pound",
+            rate: 0.0052,
+            updatedAt: Date(),
+            denominations: [1_000, 5_000, 10_000]
+        ),
+        state: .failed,
+        onRetry: {}
     )
 }

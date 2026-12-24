@@ -41,6 +41,14 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Tilo uses the camera to scan price tags and menus for instant currency conversion on your device.</string>
 
+	<!-- Landing Mode Live Activity on the Lock Screen and Dynamic Island -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+
+	<!-- Optional arrival detection for Landing Mode. Requested only after the traveller opts in. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Tilo can detect the country you arrive in so Landing Mode can suggest the local currency. Location is used only while Auto-detect is on, and it stays on your device.</string>
+
 	<!-- Alternate Home Screen icons (Tilo Pro) -->
 	<key>CFBundleIcons</key>
 	<dict>

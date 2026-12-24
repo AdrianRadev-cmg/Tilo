@@ -58,6 +58,10 @@ struct AppContentView: View {
             HomeView()
                 .preferredColorScheme(.dark)
             .onOpenURL { url in
+                if url.scheme == "tilo" && url.host == "convert" {
+                    LandingModeManager.shared.requestConvertFromLiveActivity()
+                    return
+                }
                 // Handle widget tap
                 if url.scheme == "tilo" && url.host == "widget-tap" {
                     Analytics.shared.track(Analytics.Event.widgetTapped, with: [
@@ -74,6 +78,7 @@ struct AppContentView: View {
                 if newPhase == .active {
                     // Flush widget events written while the app was backgrounded
                     Analytics.shared.flushPendingWidgetEvents()
+                    LandingModeManager.shared.handleAppBecameActive()
                 }
                 if newPhase == .background {
                     // Track session end when app goes to background

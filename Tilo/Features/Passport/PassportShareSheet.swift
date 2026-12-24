@@ -2,7 +2,7 @@
 //  PassportShareSheet.swift
 //  Tilo
 //
-//  Live 4:5 / 9:16 preview and 1-tap on-device ImageRenderer share.
+//  Live Story / Square preview and 1-tap on-device ImageRenderer share.
 //
 
 import SwiftUI
@@ -13,11 +13,12 @@ struct PassportShareSheet: View {
     let yearLabel: String
     let currencyCount: Int
     let regionCount: Int
+    let conversionCount: Int
     var onClose: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var aspect: PassportShareAspect = .portrait
+    @State private var aspect: PassportShareAspect = .story
     @State private var renderedImage: UIImage?
 
     var body: some View {
@@ -25,17 +26,20 @@ struct PassportShareSheet: View {
             HStack {
                 Text("Share passport")
                     .font(.headline)
-                    .foregroundColor(.white)
+                    .foregroundColor(PassportTheme.primaryText)
                 Spacer()
                 Button {
                     close()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundColor(.white)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(PassportTheme.primaryText)
                         .frame(width: 44, height: 44)
+                        .background {
+                            Color.clear
+                                .glassEffect(.regular.interactive(), in: .circle)
+                        }
                         .contentShape(Circle())
-                        .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(TiloPressableButtonStyle())
                 .accessibilityLabel("Close share passport")
@@ -43,14 +47,8 @@ struct PassportShareSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
 
-            Picker("Aspect", selection: $aspect) {
-                ForEach(PassportShareAspect.allCases) { option in
-                    Text(option.title).tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .accessibilityLabel("Share card aspect")
+            aspectToggle
+                .padding(.horizontal, 16)
 
             preview
                 .padding(.horizontal, 16)
@@ -61,14 +59,50 @@ struct PassportShareSheet: View {
                 .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color("grey800").ignoresSafeArea())
+        .background(PassportTheme.canvas.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .environment(\.locale, Locale(identifier: "en_GB"))
         .onAppear {
             renderShareImage()
         }
         .onChange(of: aspect) { _, _ in
             renderShareImage()
         }
+    }
+
+    private var aspectToggle: some View {
+        HStack(spacing: 0) {
+            ForEach(PassportShareAspect.allCases) { option in
+                Button {
+                    aspect = option
+                } label: {
+                    Text(option.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(PassportTheme.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .background {
+                            if aspect == option {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.14))
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(Color.white.opacity(0.28), lineWidth: 0.5)
+                                    )
+                                    .padding(3)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(aspect == option ? .isSelected : [])
+            }
+        }
+        .background {
+            Color.clear
+                .glassEffect(.regular, in: .capsule)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Share card aspect")
     }
 
     private var preview: some View {
@@ -84,7 +118,8 @@ struct PassportShareSheet: View {
                 yearLabel: yearLabel,
                 aspect: aspect,
                 currencyCount: currencyCount,
-                regionCount: regionCount
+                regionCount: regionCount,
+                conversionCount: conversionCount
             )
             .scaleEffect(scale)
             .frame(width: cardSize.width * scale, height: cardSize.height * scale)
@@ -100,32 +135,29 @@ struct PassportShareSheet: View {
                 item: Image(uiImage: renderedImage),
                 preview: SharePreview("Currency Passport", image: Image(uiImage: renderedImage))
             ) {
-                shareLabel
+                PassportGlassPrimaryChrome(
+                    title: "Share passport",
+                    systemImage: "square.and.arrow.up",
+                    tintColor: PassportTheme.gold,
+                    tintOpacity: 0.24
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TiloPressableButtonStyle())
             .accessibilityLabel("Share passport card")
         } else {
-            shareLabel
-                .opacity(0.55)
-                .accessibilityLabel("Preparing passport card")
+            PassportGlassPrimaryChrome(
+                title: "Share passport",
+                systemImage: "square.and.arrow.up",
+                tintColor: PassportTheme.gold,
+                tintOpacity: 0.24
+            )
+            .opacity(0.55)
+            .accessibilityLabel("Preparing passport card")
         }
     }
 
-    private var shareLabel: some View {
-        Text("Share passport")
-            .font(.body.weight(.semibold))
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 44)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(TiloPurpleCTA.gradient)
-            )
-    }
-
     private var aspectAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 1.0)
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.32, dampingFraction: 1.0)
     }
 
     @MainActor
@@ -135,10 +167,12 @@ struct PassportShareSheet: View {
             yearLabel: yearLabel,
             aspect: aspect,
             currencyCount: currencyCount,
-            regionCount: regionCount
+            regionCount: regionCount,
+            conversionCount: conversionCount
         )
         let renderer = ImageRenderer(content: card)
         renderer.scale = 3
+        renderer.proposedSize = ProposedViewSize(aspect.size)
         renderedImage = renderer.uiImage
     }
 

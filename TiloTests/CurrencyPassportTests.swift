@@ -177,6 +177,49 @@ final class CurrencyPassportTests: XCTestCase {
         XCTAssertEqual(CurrencyPassportFormat.stampedCountSubtitle(4), "4 currencies stamped")
     }
 
+    func testCuratedPalettesAreDistinctForFlagshipCurrencies() {
+        let gbp = CurrencyStampPalette.forCurrency("GBP")
+        let jpy = CurrencyStampPalette.forCurrency("JPY")
+        let eur = CurrencyStampPalette.forCurrency("EUR")
+        let usd = CurrencyStampPalette.forCurrency("USD")
+
+        XCTAssertEqual(gbp.name, "Royal Navy & Sovereign Gold")
+        XCTAssertEqual(jpy.name, "Vermilion Torii & Warm Ivory")
+        XCTAssertEqual(eur.name, "Deep Cobalt & Champagne Gold")
+        XCTAssertEqual(usd.name, "Treasury Emerald & Parchment")
+
+        XCTAssertEqual(gbp.inkHex, "E5C16C")
+        XCTAssertEqual(jpy.inkHex, "F2746B")
+        XCTAssertEqual(eur.inkHex, "7FB2FF")
+        XCTAssertEqual(usd.inkHex, "5FD19B")
+
+        XCTAssertNotEqual(gbp.inkHex, jpy.inkHex)
+        XCTAssertNotEqual(gbp.inkHex, eur.inkHex)
+        XCTAssertNotEqual(gbp.inkHex, usd.inkHex)
+        XCTAssertNotEqual(jpy.inkHex, eur.inkHex)
+        XCTAssertNotEqual(jpy.inkHex, usd.inkHex)
+        XCTAssertNotEqual(eur.inkHex, usd.inkHex)
+
+        XCTAssertEqual(CurrencyStampPalette.forCurrency("gbp"), gbp)
+    }
+
+    func testFallbackPalettesAreDeterministicForUncuratedCodes() {
+        let codes = ["NZD", "INR", "BRL", "SEK", "PLN", "HKD"]
+        for code in codes {
+            let first = CurrencyStampPalette.forCurrency(code)
+            for _ in 0..<25 {
+                XCTAssertEqual(CurrencyStampPalette.forCurrency(code), first, "\(code) palette drifted")
+            }
+
+            let index = Int(CurrencyStampHash.fnv1a64(code) % 6)
+            XCTAssertEqual(first, CurrencyStampPalette.fallbacks[index], "\(code) did not map to FNV fallback \(index)")
+            XCTAssertEqual(CurrencyStampPalette.forCurrency(code.lowercased()), first)
+        }
+
+        XCTAssertEqual(CurrencyStampPalette.fallbacks.count, 6)
+        XCTAssertEqual(Set(CurrencyStampPalette.fallbacks.map(\.inkHex)).count, 6)
+    }
+
     @MainActor
     private func makeStore() -> CurrencyPassportStore {
         CurrencyPassportStore(defaults: defaults, storageKey: "currencyPassport.stamps")

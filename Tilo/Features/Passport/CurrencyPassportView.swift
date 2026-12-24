@@ -2,7 +2,7 @@
 //  CurrencyPassportView.swift
 //  Tilo
 //
-//  Flighty-style Currency Passport: stats strip, collectible stamps, share.
+//  Flighty-grade Currency Passport booklet, editorial stamp cards, and share.
 //
 
 import SwiftUI
@@ -25,8 +25,10 @@ struct CurrencyPassportView: View {
         self.onClose = onClose
         _newlyUnlockedCode = State(initialValue: CurrencyPassportStore.shared.latestUnlock?.currencyCode)
     }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedYearFilter: String = "all"
     @State private var selectedStamp: CurrencyStamp?
@@ -44,25 +46,38 @@ struct CurrencyPassportView: View {
         if let selectedYear {
             return String(selectedYear)
         }
-        return String(Calendar(identifier: .gregorian).component(.year, from: Date()))
+        return "ALL TIME"
+    }
+
+    private var earliestYear: Int? {
+        store.stamps.map(\.calendarYear).min()
     }
 
     var body: some View {
         ZStack {
-            CurrencyPassportCanvas.gradient
-                .overlay(Color.black.opacity(0.30))
+            PassportTheme.canvas
                 .ignoresSafeArea()
 
             VStack(spacing: 16) {
                 topBar
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        header
-                        statsStrip
-                        yearPicker
+                    VStack(spacing: 12) {
+                        PassportCoverHeaderCard(
+                            yearFilter: $selectedYearFilter,
+                            availableYears: store.calendarYears,
+                            summary: CurrencyPassportFormat.travellerSummary(
+                                currencies: visibleStamps.count,
+                                regions: store.regionCount(inYear: selectedYear),
+                                sinceYear: selectedYear ?? earliestYear
+                            )
+                        )
+
+                        statsTiles
+
                         stampContent
                     }
                     .padding(.bottom, 16)
+                    .animation(filterAnimation, value: selectedYearFilter)
                 }
             }
             .padding(.horizontal, 16)
@@ -91,6 +106,7 @@ struct CurrencyPassportView: View {
                 yearLabel: yearLabel,
                 currencyCount: visibleStamps.count,
                 regionCount: store.regionCount(inYear: selectedYear),
+                conversionCount: store.conversionCount(inYear: selectedYear),
                 onClose: { showShareSheet = false }
             )
             .presentationDetents([.large])
@@ -105,16 +121,12 @@ struct CurrencyPassportView: View {
         }
     }
 
-    // MARK: - Chrome
+    private var filterAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 1.0)
+    }
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text("TILO PASSPORT · \(yearLabel)")
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(1.1)
-                .foregroundColor(.white.opacity(0.55))
-                .accessibilityAddTraits(.isHeader)
-
             Spacer(minLength: 8)
 
             GlassEffectContainer(spacing: 12) {
@@ -141,94 +153,62 @@ struct CurrencyPassportView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Currency Passport")
-                .font(.title.bold())
-                .foregroundColor(.white)
-                .accessibilityAddTraits(.isHeader)
-
-            if let latest = store.latestStamp {
-                Text(CurrencyPassportFormat.latestLine(code: latest.currencyCode, date: latest.lastConvertedAt))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundColor(.white.opacity(0.7))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var statsStrip: some View {
+    private var statsTiles: some View {
         let currencies = visibleStamps.count
         let regions = store.regionCount(inYear: selectedYear)
         let conversions = store.conversionCount(inYear: selectedYear)
 
         return Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 0) {
-                    statColumn(value: currencies, label: "Currencies")
-                    statsHairlineHorizontal
-                    statColumn(value: regions, label: "Regions")
-                    statsHairlineHorizontal
-                    statColumn(value: conversions, label: "Conversions")
+                VStack(spacing: 10) {
+                    statTile(icon: "banknote.fill", value: currencies, label: "Currencies", accent: PassportTheme.emerald)
+                    statTile(icon: "globe", value: regions, label: "Regions", accent: PassportTheme.cobalt)
+                    statTile(icon: "arrow.left.arrow.right", value: conversions, label: "Conversions", accent: PassportTheme.coral)
                 }
             } else {
-                HStack(spacing: 0) {
-                    statColumn(value: currencies, label: "Currencies")
-                    statsHairlineVertical
-                    statColumn(value: regions, label: "Regions")
-                    statsHairlineVertical
-                    statColumn(value: conversions, label: "Conversions")
+                HStack(spacing: 10) {
+                    statTile(icon: "banknote.fill", value: currencies, label: "Currencies", accent: PassportTheme.emerald)
+                    statTile(icon: "globe", value: regions, label: "Regions", accent: PassportTheme.cobalt)
+                    statTile(icon: "arrow.left.arrow.right", value: conversions, label: "Conversions", accent: PassportTheme.coral)
                 }
-                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 14)
-        .background(
-            Color.clear
-                .glassEffect(in: .rect(cornerRadius: 16))
-        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(currencies) \(currencies == 1 ? "currency" : "currencies"), \(regions) \(regions == 1 ? "region" : "regions"), \(conversions) \(conversions == 1 ? "conversion" : "conversions")")
     }
 
-    private func statColumn(value: Int, label: String) -> some View {
-        VStack(spacing: 4) {
+    private func statTile(icon: String, value: Int, label: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(accent)
             Text("\(value)")
-                .font(.title2.weight(.semibold).monospacedDigit())
-                .foregroundColor(.white)
+                .font(.system(size: 24, weight: .bold).monospacedDigit())
+                .foregroundColor(accent)
+                .contentTransition(reduceMotion ? .opacity : .numericText())
             Text(label)
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.62))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(PassportTheme.secondaryText)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
-    }
-
-    private var statsHairlineVertical: some View {
-        Rectangle()
-            .fill(Color.white.opacity(0.10))
-            .frame(width: 0.5, height: 32)
-    }
-
-    private var statsHairlineHorizontal: some View {
-        Rectangle()
-            .fill(Color.white.opacity(0.10))
-            .frame(height: 0.5)
-            .padding(.horizontal, 16)
-    }
-
-    @ViewBuilder
-    private var yearPicker: some View {
-        if store.spansMultipleYears {
-            Picker("Year", selection: $selectedYearFilter) {
-                Text("All").tag("all")
-                ForEach(store.calendarYears, id: \.self) { year in
-                    Text(String(year)).tag(String(year))
-                }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityLabel("Passport year")
-        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(PassportTheme.card)
+                .overlay(
+                    RadialGradient(
+                        colors: [accent.opacity(0.12), Color.clear],
+                        center: .topLeading,
+                        startRadius: 2,
+                        endRadius: 90
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+                )
+        )
     }
 
     @ViewBuilder
@@ -236,10 +216,11 @@ struct CurrencyPassportView: View {
         if store.stamps.isEmpty {
             emptyState
         } else if visibleStamps.isEmpty {
-            Text("No stamps in \(yearLabel)")
+            Text("No stamps in \(yearLabel == "ALL TIME" ? "this year" : yearLabel)")
                 .font(.subheadline)
-                .foregroundColor(.white.opacity(0.6))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundColor(PassportTheme.secondaryText)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
         } else {
             stampGrid
                 .padding(.bottom, 12)
@@ -249,7 +230,7 @@ struct CurrencyPassportView: View {
     private var stampGrid: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     ForEach(visibleStamps) { stamp in
                         CurrencyStampCell(
                             stamp: stamp,
@@ -261,10 +242,10 @@ struct CurrencyPassportView: View {
                 }
             } else {
                 let columns = [
-                    GridItem(.flexible(), spacing: 20),
-                    GridItem(.flexible(), spacing: 20)
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12)
                 ]
-                LazyVGrid(columns: columns, spacing: 24) {
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(visibleStamps) { stamp in
                         CurrencyStampCell(
                             stamp: stamp,
@@ -279,40 +260,50 @@ struct CurrencyPassportView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 20) {
-            HStack(spacing: 16) {
+        VStack(spacing: 16) {
+            ZStack {
                 CurrencyStampView(currencyCode: "GBP", width: 92, presentation: .ghost, appliesTilt: false)
-                CurrencyStampView(currencyCode: "EUR", width: 92, presentation: .ghost, appliesTilt: false)
+                    .rotationEffect(.degrees(-6))
+                    .offset(x: -36)
                 CurrencyStampView(currencyCode: "JPY", width: 92, presentation: .ghost, appliesTilt: false)
+                CurrencyStampView(currencyCode: "EUR", width: 92, presentation: .ghost, appliesTilt: false)
+                    .rotationEffect(.degrees(6))
+                    .offset(x: 36)
             }
+            .frame(height: 108)
             .accessibilityHidden(true)
 
             Text("Your passport is ready")
-                .font(.title3.weight(.semibold))
-                .foregroundColor(.white)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(PassportTheme.primaryText)
 
-            Button {
+            Text("Convert any currency on the home screen to collect your first authentic banknote stamp.")
+                .font(.system(size: 14))
+                .foregroundColor(PassportTheme.secondaryText)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+
+            PassportGlassPrimaryButton(
+                title: "Start converting",
+                systemImage: "arrow.left.arrow.right"
+            ) {
                 onOpenConvert()
                 close()
-            } label: {
-                Text("Convert a currency")
-                    .font(.body.weight(.semibold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(TiloPurpleCTA.gradient)
-                    )
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 24)
-            .accessibilityLabel("Convert a currency")
+            .accessibilityLabel("Start converting")
             .accessibilityHint("Double tap to return to Convert")
         }
+        .padding(24)
         .frame(maxWidth: .infinity)
-        .padding(.top, 24)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(PassportTheme.card)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+                )
+        )
+        .padding(.top, 4)
     }
 
     private func glassIconButton(
@@ -323,11 +314,14 @@ struct CurrencyPassportView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.body.weight(.semibold))
-                .foregroundColor(.white)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(PassportTheme.primaryText)
                 .frame(width: 44, height: 44)
+                .background {
+                    Color.clear
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
                 .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel(label)
@@ -337,6 +331,147 @@ struct CurrencyPassportView: View {
     private func close() {
         onClose()
         dismiss()
+    }
+}
+
+struct PassportCoverHeaderCard: View {
+    @Binding var yearFilter: String
+    let availableYears: [Int]
+    let summary: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(PassportTheme.gold.opacity(0.12))
+                    Circle()
+                        .stroke(PassportTheme.gold.opacity(0.7), lineWidth: 0.75)
+                    Image(systemName: "globe.europe.africa.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(PassportTheme.gold)
+                }
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
+
+                Text("TILO PASSPORT")
+                    .font(.system(size: 11, weight: .bold))
+                    .tracking(2.0)
+                    .foregroundColor(PassportTheme.gold)
+
+                Spacer(minLength: 8)
+
+                if availableYears.count > 1 {
+                    yearMenu
+                } else {
+                    Text("NO. 01")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundColor(PassportTheme.gold.opacity(0.60))
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Currency Passport")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .tracking(-0.4)
+                    .foregroundColor(PassportTheme.primaryText)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(summary)
+                    .font(.system(size: 14))
+                    .foregroundColor(PassportTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 16)
+
+            Rectangle()
+                .fill(PassportTheme.gold.opacity(0.16))
+                .frame(height: 0.5)
+                .padding(.top, 14)
+        }
+        .padding(20)
+        .background(coverBackground)
+        .overlay(alignment: .bottomTrailing) {
+            PassportGuillocheWatermark()
+                .frame(width: 168, height: 120)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            PassportTheme.gold.opacity(0.38),
+                            Color.white.opacity(0.10),
+                            PassportTheme.gold.opacity(0.12)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.75
+                )
+        )
+        .shadow(color: Color.black.opacity(0.42), radius: 20, x: 0, y: 10)
+    }
+
+    private var yearMenu: some View {
+        Menu {
+            Button("All time") { yearFilter = "all" }
+            ForEach(availableYears, id: \.self) { year in
+                Button(String(year)) { yearFilter = String(year) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(yearFilter == "all" ? "All time" : yearFilter)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(PassportTheme.primaryText)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(PassportTheme.gold)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .frame(minHeight: 44)
+            .background {
+                Color.clear
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
+        }
+        .accessibilityLabel("Passport year, \(yearFilter == "all" ? "All time" : yearFilter)")
+    }
+
+    private var coverBackground: some View {
+        LinearGradient(
+            colors: [PassportTheme.coverTop, PassportTheme.coverMid, PassportTheme.coverBottom],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+}
+
+struct PassportGuillocheWatermark: View {
+    var color: Color = PassportTheme.gold.opacity(0.055)
+
+    var body: some View {
+        Canvas { context, size in
+            let centre = CGPoint(x: size.width * 0.72, y: size.height * 0.62)
+            for index in 0..<6 {
+                let inset = CGFloat(index) * 9
+                let rect = CGRect(
+                    x: centre.x - 54 + inset,
+                    y: centre.y - 34 + inset * 0.7,
+                    width: 108 - inset * 2,
+                    height: 68 - inset * 1.4
+                )
+                context.stroke(
+                    Path(ellipseIn: rect),
+                    with: .color(color),
+                    lineWidth: 0.75
+                )
+            }
+        }
     }
 }
 

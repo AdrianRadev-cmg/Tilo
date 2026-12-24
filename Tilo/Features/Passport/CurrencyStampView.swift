@@ -2,7 +2,8 @@
 //  CurrencyStampView.swift
 //  Tilo
 //
-//  Pure SwiftUI vector collectible currency stamps. No nested glassEffect.
+//  Dual-tone collectible currency stamps and editorial stamp cards.
+//  No nested glassEffect.
 //
 
 import SwiftUI
@@ -17,7 +18,8 @@ struct CurrencyStampView: View {
     let currencyCode: String
     var symbol: String? = nil
     var regionCode: String? = nil
-    var width: CGFloat = 136
+    var stampedAt: Date? = nil
+    var width: CGFloat = 132
     var presentation: CurrencyStampPresentation = .collected
     var appliesTilt: Bool = true
     var showsUnlockAnimation: Bool = false
@@ -28,6 +30,10 @@ struct CurrencyStampView: View {
 
     private var appearance: CurrencyStampAppearance {
         CurrencyStampHash.appearance(for: currencyCode)
+    }
+
+    private var palette: CurrencyStampPalette {
+        CurrencyStampPalette.forCurrency(currencyCode)
     }
 
     private var resolvedSymbol: String {
@@ -43,11 +49,15 @@ struct CurrencyStampView: View {
     }
 
     private var ink: Color {
-        presentation == .ghost ? Color.white.opacity(0.18) : appearance.inkColor
+        presentation == .ghost ? palette.ink.opacity(0.28) : palette.ink
     }
 
-    private var strokeWidth: CGFloat {
-        presentation == .ghost ? 1.25 : 1.5
+    private var secondary: Color {
+        presentation == .ghost ? palette.secondary.opacity(0.28) : palette.secondary
+    }
+
+    private var foil: Color {
+        presentation == .ghost ? palette.foil.opacity(0.28) : palette.foil
     }
 
     private var tilt: Double {
@@ -55,7 +65,7 @@ struct CurrencyStampView: View {
         return appearance.tiltDegrees
     }
 
-    private var scale: CGFloat { width / 136 }
+    private var scale: CGFloat { width / 132 }
 
     var body: some View {
         ZStack {
@@ -74,75 +84,143 @@ struct CurrencyStampView: View {
 
     @ViewBuilder
     private var silhouette: some View {
-        let fill = presentation == .ghost ? Color.clear : ink.opacity(0.055)
-        let stroke = ink.opacity(presentation == .ghost ? 1 : 0.92)
+        let fillOpacity: Double = appearance.silhouette == .perforatedPostage ? 0.09 : 0.055
+        let fill = ink.opacity(presentation == .ghost ? 0.04 : fillOpacity)
 
         switch appearance.silhouette {
         case .stadiumOval:
             Capsule()
                 .fill(fill)
-                .overlay(Capsule().stroke(stroke, lineWidth: strokeWidth))
-        case .roundedRect:
-            UnevenRoundedRectangle(
-                cornerRadii: .init(topLeading: 14, bottomLeading: 10, bottomTrailing: 14, topTrailing: 10),
-                style: .continuous
-            )
-            .fill(fill)
-            .overlay(
-                UnevenRoundedRectangle(
-                    cornerRadii: .init(topLeading: 14, bottomLeading: 10, bottomTrailing: 14, topTrailing: 10),
-                    style: .continuous
+                .overlay(Capsule().stroke(ink, lineWidth: 1.75 * scale))
+                .overlay(
+                    Capsule()
+                        .stroke(secondary, lineWidth: 0.75 * scale)
+                        .padding(4.5 * scale)
                 )
-                .stroke(stroke, lineWidth: strokeWidth)
-            )
+        case .roundedRect:
+            RoundedRectangle(cornerRadius: 12 * scale, style: .continuous)
+                .fill(fill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12 * scale, style: .continuous)
+                        .stroke(ink, lineWidth: 1.75 * scale)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9 * scale, style: .continuous)
+                        .stroke(secondary, lineWidth: 0.75 * scale)
+                        .padding(4 * scale)
+                )
+                .overlay(notchedCornerDots)
         case .circleSeal:
             Circle()
                 .fill(fill)
-                .overlay(Circle().stroke(stroke, lineWidth: strokeWidth))
+                .overlay(Circle().stroke(ink, lineWidth: 1.75 * scale))
                 .overlay(
                     Circle()
-                        .stroke(stroke, lineWidth: presentation == .ghost ? 0.75 : 0.75)
-                        .padding(4.5)
+                        .stroke(secondary, style: StrokeStyle(lineWidth: 0.75 * scale, dash: [3 * scale, 2.5 * scale]))
+                        .padding(5 * scale)
                 )
+                .overlay(cardinalTicks)
         case .roundedHexagon:
-            RoundedHexagon(cornerRadius: 6)
+            RoundedHexagon(cornerRadius: 6 * scale)
                 .fill(fill)
                 .overlay(
-                    RoundedHexagon(cornerRadius: 6)
-                        .stroke(stroke, lineWidth: strokeWidth)
+                    RoundedHexagon(cornerRadius: 6 * scale)
+                        .stroke(ink, lineWidth: 1.75 * scale)
+                )
+                .overlay(
+                    RoundedHexagon(cornerRadius: 5 * scale)
+                        .stroke(secondary, lineWidth: 0.75 * scale)
+                        .padding(4.5 * scale)
+                )
+        case .perforatedPostage:
+            PerforatedStampShape(toothRadius: 3 * scale, spacing: 9 * scale)
+                .fill(fill, style: FillStyle(eoFill: true))
+                .overlay(
+                    PerforatedStampShape(toothRadius: 3 * scale, spacing: 9 * scale)
+                        .stroke(ink, lineWidth: 1.25 * scale)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3 * scale, style: .continuous)
+                        .stroke(secondary, lineWidth: 0.75 * scale)
+                        .padding(5.5 * scale)
                 )
         }
     }
 
     private var stampContents: some View {
-        let contentInk = presentation == .ghost ? Color.white.opacity(0.18) : ink.opacity(0.92)
-        let flankWidth = 18 * scale
-        return VStack(spacing: 4 * scale) {
+        let flankWidth = 20 * scale
+        return VStack(spacing: 3 * scale) {
             Text(currencyCode)
-                .font(.system(size: 13 * scale, weight: .bold, design: .rounded))
-                .tracking(1.1 * scale)
-                .foregroundColor(contentInk)
+                .font(.system(size: 12 * scale, weight: .bold, design: .rounded))
+                .tracking(1.6 * scale)
+                .foregroundColor(ink)
 
-            HStack(spacing: 6 * scale) {
+            HStack(spacing: 4 * scale) {
                 Text(resolvedRegion)
                     .font(.system(size: 9 * scale, weight: .semibold))
-                    .foregroundColor(contentInk)
+                    .foregroundColor(secondary)
                     .frame(width: flankWidth, alignment: .leading)
 
                 Text(resolvedSymbol)
-                    .font(.system(size: 28 * scale, weight: .light))
+                    .font(.system(size: 28 * scale, weight: .medium))
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
-                    .foregroundColor(contentInk)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [foil, ink],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                     .frame(maxWidth: .infinity)
 
-                TiloMicroMark(color: contentInk)
+                TiloMicroMark(color: secondary.opacity(0.85))
                     .frame(width: 9 * scale, height: 9 * scale)
                     .frame(width: flankWidth, alignment: .trailing)
             }
-            .padding(.horizontal, (appearance.silhouette == .circleSeal ? 16 : 12) * scale)
+            .padding(.horizontal, (appearance.silhouette == .circleSeal ? 14 : 10) * scale)
+
+            if let stampedAt {
+                Text(CurrencyPassportFormat.microStampDate(stampedAt))
+                    .font(.system(size: 8.5 * scale, weight: .semibold).monospacedDigit())
+                    .tracking(1.0 * scale)
+                    .foregroundColor(secondary.opacity(0.88))
+            }
         }
-        .padding(.vertical, 10 * scale)
+        .padding(.vertical, 8 * scale)
+    }
+
+    private var notchedCornerDots: some View {
+        GeometryReader { geometry in
+            let inset: CGFloat = 7 * scale
+            let positions = [
+                CGPoint(x: inset, y: inset),
+                CGPoint(x: geometry.size.width - inset, y: inset),
+                CGPoint(x: inset, y: geometry.size.height - inset),
+                CGPoint(x: geometry.size.width - inset, y: geometry.size.height - inset)
+            ]
+            ForEach(Array(positions.enumerated()), id: \.offset) { _, point in
+                Circle()
+                    .fill(secondary)
+                    .frame(width: 2.4 * scale, height: 2.4 * scale)
+                    .position(point)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var cardinalTicks: some View {
+        GeometryReader { geometry in
+            Circle()
+                .fill(secondary)
+                .frame(width: 3 * scale, height: 3 * scale)
+                .position(x: 7 * scale, y: geometry.size.height / 2)
+            Circle()
+                .fill(secondary)
+                .frame(width: 3 * scale, height: 3 * scale)
+                .position(x: geometry.size.width - 7 * scale, y: geometry.size.height / 2)
+        }
+        .allowsHitTesting(false)
     }
 
     private func playUnlockIfNeeded() {
@@ -156,7 +234,7 @@ struct CurrencyStampView: View {
         } else {
             unlockScale = 1.14
             unlockOpacity = 0
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
                 unlockScale = 1
                 unlockOpacity = 1
             }
@@ -170,22 +248,17 @@ struct CurrencyStampCell: View {
     var onTap: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var tapTick = 0
     @State private var unlockHapticTick = 0
 
     var body: some View {
-        Button {
-            tapTick += 1
-            onTap()
-        } label: {
+        Button(action: onTap) {
             if dynamicTypeSize.isAccessibilitySize {
                 accessibilityRow
             } else {
                 gridCell
             }
         }
-        .buttonStyle(CurrencyStampPressStyle())
-        .sensoryFeedback(.selection, trigger: tapTick)
+        .buttonStyle(TiloPressableButtonStyle())
         .sensoryFeedback(.impact(weight: .medium, intensity: 0.75), trigger: unlockHapticTick)
         .onAppear {
             if isNewlyUnlocked {
@@ -199,27 +272,40 @@ struct CurrencyStampCell: View {
     }
 
     private var gridCell: some View {
-        VStack(spacing: 8) {
-            CurrencyStampView(
-                currencyCode: stamp.currencyCode,
-                symbol: stamp.symbol,
-                regionCode: stamp.regionCode,
-                width: 136,
-                showsUnlockAnimation: isNewlyUnlocked
-            )
-
-            VStack(spacing: 2) {
-                Text(stamp.currencyName)
-                    .font(.footnote.weight(.medium))
-                    .foregroundColor(.white.opacity(0.90))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-
-                Text(CurrencyPassportFormat.metadataDateRate(date: stamp.firstStampedAt, rate: stamp.rateWhenStamped))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(.white.opacity(0.55))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(stamp.palette.ink)
+                        .frame(width: 6, height: 6)
+                    Text(stamp.regionCode)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(PassportTheme.secondaryText)
+                }
+                Spacer()
+                Text("×\(stamp.conversionCount)")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundColor(PassportTheme.tertiaryText)
             }
+
+            stampStage(width: 118)
+                .frame(maxWidth: .infinity)
+                .frame(height: 106)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(stamp.currencyName)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(PassportTheme.primaryText)
+                    .lineLimit(1)
+                Text(CurrencyPassportFormat.metadataDateRate(date: stamp.firstStampedAt, rate: stamp.rateWhenStamped))
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundColor(PassportTheme.secondaryText)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(14)
+        .background(editorialCardBackground)
         .frame(maxWidth: .infinity)
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
@@ -227,47 +313,74 @@ struct CurrencyStampCell: View {
 
     private var accessibilityRow: some View {
         HStack(spacing: 14) {
-            CurrencyStampView(
-                currencyCode: stamp.currencyCode,
-                symbol: stamp.symbol,
-                regionCode: stamp.regionCode,
-                width: 88,
-                showsUnlockAnimation: isNewlyUnlocked
-            )
+            stampStage(width: 88)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(stamp.currencyName)
-                    .font(.footnote.weight(.medium))
-                    .foregroundColor(.white.opacity(0.90))
-                Text("\(stamp.currencyCode) · \(stamp.regionCode)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.7))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(PassportTheme.primaryText)
+                Text("\(stamp.currencyCode) · \(stamp.regionCode) · ×\(stamp.conversionCount)")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundColor(PassportTheme.secondaryText)
                 Text(CurrencyPassportFormat.metadataDateRate(date: stamp.firstStampedAt, rate: stamp.rateWhenStamped))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(.white.opacity(0.55))
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundColor(PassportTheme.tertiaryText)
             }
 
             Spacer(minLength: 0)
         }
+        .padding(14)
+        .background(editorialCardBackground)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 
-    private var accessibilityLabel: String {
-        let date = CurrencyPassportFormat.longDate(stamp.firstStampedAt)
-        let rate = CurrencyPassportFormat.detailRate(stamp.rateWhenStamped)
-        return "\(stamp.currencyName), \(stamp.currencyCode), stamped \(date), rate \(rate)"
+    private func stampStage(width: CGFloat) -> some View {
+        CurrencyStampView(
+            currencyCode: stamp.currencyCode,
+            symbol: stamp.symbol,
+            regionCode: stamp.regionCode,
+            stampedAt: stamp.firstStampedAt,
+            width: width,
+            showsUnlockAnimation: isNewlyUnlocked
+        )
+        .shadow(color: stamp.palette.ink.opacity(0.14), radius: 12, x: 0, y: 0)
     }
-}
 
-private struct CurrencyStampPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var editorialCardBackground: some View {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(PassportTheme.card)
+            .overlay(
+                RadialGradient(
+                    colors: [stamp.palette.wash.opacity(0.28), Color.clear],
+                    center: .topLeading,
+                    startRadius: 4,
+                    endRadius: 140
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                stamp.palette.ink.opacity(0.26),
+                                Color.white.opacity(0.06)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
+                    )
+            )
+    }
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect((reduceMotion || !configuration.isPressed) ? 1 : 0.96)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
+    private var accessibilityLabel: String {
+        let date = CurrencyPassportFormat.longMonthDate(stamp.firstStampedAt)
+        let rate = CurrencyPassportFormat.compactRate(stamp.rateWhenStamped)
+        let conversions = stamp.conversionCount == 1 ? "1 conversion" : "\(stamp.conversionCount) conversions"
+        return "\(stamp.currencyName), \(stamp.currencyCode), \(stamp.countryName), stamped \(date) at \(rate), \(conversions)"
     }
 }
 
@@ -307,8 +420,8 @@ struct CurrencyPassportMiniSeals: View {
 
     private func miniSeal(code: String, offset: CGFloat) -> some View {
         let appearance = CurrencyStampHash.appearance(for: code)
-        let fill = Color(red: 0.13, green: 0.05, blue: 0.26)
-        let stroke = appearance.inkColor.opacity(0.85)
+        let fill = PassportTheme.cover
+        let stroke = CurrencyStampPalette.forCurrency(code).ink.opacity(0.85)
         return Group {
             switch appearance.silhouette {
             case .stadiumOval:
@@ -333,10 +446,83 @@ struct CurrencyPassportMiniSeals: View {
                         RoundedHexagon(cornerRadius: 2)
                             .stroke(stroke, lineWidth: 1)
                     )
+            case .perforatedPostage:
+                PerforatedStampShape(toothRadius: 1.4, spacing: 4)
+                    .fill(fill, style: FillStyle(eoFill: true))
+                    .overlay(
+                        PerforatedStampShape(toothRadius: 1.4, spacing: 4)
+                            .stroke(stroke, lineWidth: 1)
+                    )
             }
         }
         .frame(width: 22, height: 16)
         .offset(x: offset)
+    }
+}
+
+// MARK: - Liquid Glass buttons
+
+struct PassportGlassPrimaryChrome: View {
+    let title: String
+    var systemImage: String? = nil
+    var tintColor: Color? = nil
+    var tintOpacity: Double = 0.28
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.semibold))
+            }
+            Text(title)
+                .font(.body.weight(.semibold))
+        }
+        .foregroundStyle(PassportTheme.primaryText)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 50)
+        .padding(.horizontal, 20)
+        .background {
+            Color.clear
+                .glassEffect(
+                    tintColor.map { .regular.tint($0.opacity(tintOpacity)).interactive() }
+                        ?? .regular.interactive(),
+                    in: .capsule
+                )
+        }
+        .overlay(
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            (tintColor ?? .white).opacity(0.32),
+                            Color.white.opacity(0.08)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+        )
+    }
+}
+
+struct PassportGlassPrimaryButton: View {
+    let title: String
+    var systemImage: String? = nil
+    var tintColor: Color? = nil
+    var tintOpacity: Double = 0.28
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            PassportGlassPrimaryChrome(
+                title: title,
+                systemImage: systemImage,
+                tintColor: tintColor,
+                tintOpacity: tintOpacity
+            )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
     }
 }
 
@@ -357,7 +543,6 @@ struct RoundedHexagon: Shape {
         let cy = rect.midY
         let rx = rect.width / 2
         let ry = rect.height / 2
-        // Flat-top hexagon, slightly wider than tall.
         return (0..<6).map { index in
             let angle = CGFloat(index) * .pi / 3
             return CGPoint(x: cx + rx * cos(angle), y: cy + ry * sin(angle))
@@ -397,6 +582,40 @@ struct RoundedHexagon: Shape {
             path.addQuadCurve(to: end, control: current)
         }
         path.closeSubpath()
+        return path
+    }
+}
+
+struct PerforatedStampShape: Shape {
+    var toothRadius: CGFloat = 3
+    var spacing: CGFloat = 9
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let radius = min(toothRadius, min(rect.width, rect.height) / 6)
+        path.addRect(rect)
+
+        func punch(along start: CGPoint, end: CGPoint) {
+            let dx = end.x - start.x
+            let dy = end.y - start.y
+            let length = max(hypot(dx, dy), 0.001)
+            let count = max(Int((length / spacing).rounded(.down)), 1)
+            for index in 0...count {
+                let t = CGFloat(index) / CGFloat(count)
+                let centre = CGPoint(x: start.x + dx * t, y: start.y + dy * t)
+                path.addEllipse(in: CGRect(
+                    x: centre.x - radius,
+                    y: centre.y - radius,
+                    width: radius * 2,
+                    height: radius * 2
+                ))
+            }
+        }
+
+        punch(along: CGPoint(x: rect.minX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.minY))
+        punch(along: CGPoint(x: rect.maxX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.maxY))
+        punch(along: CGPoint(x: rect.maxX, y: rect.maxY), end: CGPoint(x: rect.minX, y: rect.maxY))
+        punch(along: CGPoint(x: rect.minX, y: rect.maxY), end: CGPoint(x: rect.minX, y: rect.minY))
         return path
     }
 }

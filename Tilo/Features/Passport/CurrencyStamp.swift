@@ -2,8 +2,8 @@
 //  CurrencyStamp.swift
 //  Tilo
 //
-//  Deterministic collectible currency stamps: FNV-1a appearance, region codes,
-//  and British English formatting for the Currency Passport.
+//  Deterministic collectible currency stamps: FNV-1a appearance, curated
+//  banknote palettes, region codes, and British English formatting.
 //
 
 import SwiftUI
@@ -15,14 +15,16 @@ enum CurrencyStampSilhouette: String, CaseIterable, Codable, Sendable {
     case roundedRect
     case circleSeal
     case roundedHexagon
+    case perforatedPostage
 
     /// Width ÷ height for the stamp body.
     var aspectRatio: CGFloat {
         switch self {
-        case .stadiumOval: return 1.45
-        case .roundedRect: return 1.35
+        case .stadiumOval: return 1.44
+        case .roundedRect: return 1.36
         case .circleSeal: return 1.0
         case .roundedHexagon: return 1.12
+        case .perforatedPostage: return 1.18
         }
     }
 }
@@ -56,6 +58,55 @@ struct CurrencyStampAppearance: Equatable, Sendable {
     let tiltDegrees: Double
 
     var inkColor: Color { ink.color }
+}
+
+// MARK: - Palette
+
+struct CurrencyStampPalette: Equatable, Sendable {
+    let name: String
+    let inkHex: String
+    let secondaryHex: String
+    let washHex: String
+    let foilHex: String
+
+    var ink: Color { Color(passportHex: inkHex) }
+    var secondary: Color { Color(passportHex: secondaryHex) }
+    var wash: Color { Color(passportHex: washHex) }
+    var foil: Color { Color(passportHex: foilHex) }
+
+    static func forCurrency(_ code: String) -> CurrencyStampPalette {
+        let normalised = code.uppercased()
+        if let curated = curated[normalised] {
+            return curated
+        }
+        let index = Int(CurrencyStampHash.fnv1a64(normalised) % 6)
+        return fallbacks[index]
+    }
+
+    private static let curated: [String: CurrencyStampPalette] = [
+        "GBP": .init(name: "Royal Navy & Sovereign Gold", inkHex: "E5C16C", secondaryHex: "79A8F2", washHex: "1E3A6E", foilHex: "F2D78E"),
+        "JPY": .init(name: "Vermilion Torii & Warm Ivory", inkHex: "F2746B", secondaryHex: "F4E5CE", washHex: "7A1F24", foilHex: "F8A59E"),
+        "EUR": .init(name: "Deep Cobalt & Champagne Gold", inkHex: "7FB2FF", secondaryHex: "E8C97A", washHex: "1A3775", foilHex: "B3D1FF"),
+        "USD": .init(name: "Treasury Emerald & Parchment", inkHex: "5FD19B", secondaryHex: "E9DFC4", washHex: "154A36", foilHex: "9BE5C0"),
+        "THB": .init(name: "Siam Gold & Deep Teal", inkHex: "F0BE5C", secondaryHex: "5AC4C2", washHex: "13474C", foilHex: "F7D894"),
+        "CHF": .init(name: "Alpine Crimson & Slate", inkHex: "F4707A", secondaryHex: "C4CFDE", washHex: "6E1D28", foilHex: "F9A3AA"),
+        "VND": .init(name: "Jade Green & Burnished Copper", inkHex: "5CD4A8", secondaryHex: "E89C6B", washHex: "144938", foilHex: "99E7C9"),
+        "AUD": .init(name: "Southern Ochre & Ocean Navy", inkHex: "F0A85B", secondaryHex: "73B4E8", washHex: "5A3214", foilHex: "F7C894"),
+        "CAD": .init(name: "Maple Crimson & Boreal Pine", inkHex: "F26E63", secondaryHex: "6CC99A", washHex: "691E1C", foilHex: "F8A39B"),
+        "SGD": .init(name: "Orchid Rose & Sovereign Gold", inkHex: "E882B4", secondaryHex: "E8C46D", washHex: "591D42", foilHex: "F4B3D3"),
+        "AED": .init(name: "Desert Gold & Deep Emerald", inkHex: "EBC367", secondaryHex: "58C996", washHex: "154533", foilHex: "F6DC9D"),
+        "KRW": .init(name: "Hanbok Indigo & Coral", inkHex: "8CA8FF", secondaryHex: "F28479", washHex: "1E2D6B", foilHex: "BDCBFF"),
+        "MXN": .init(name: "Terracotta & Riviera Turquoise", inkHex: "F08A65", secondaryHex: "54C9C2", washHex: "612A19", foilHex: "F7B59C")
+    ]
+
+    static let fallbacks: [CurrencyStampPalette] = [
+        .init(name: "Aegean Cerulean", inkHex: "6EB8F5", secondaryHex: "E5C87B", washHex: "183B66", foilHex: "A8D5FA"),
+        .init(name: "Saffron Amber", inkHex: "F0B454", secondaryHex: "84BFE8", washHex: "593A12", foilHex: "F7D091"),
+        .init(name: "Botanical Verdigris", inkHex: "56CFAF", secondaryHex: "E8C178", washHex: "14473D", foilHex: "94E3CE"),
+        .init(name: "Venetian Coral", inkHex: "F27B72", secondaryHex: "EED6B5", washHex: "662220", foilHex: "F8AEA8"),
+        .init(name: "Atlas Periwinkle", inkHex: "95A4FA", secondaryHex: "E3C57E", washHex: "242B66", foilHex: "C2CBFD"),
+        .init(name: "Sahara Copper", inkHex: "E89968", secondaryHex: "72C4B8", washHex: "592F17", foilHex: "F3BF9E")
+    ]
 }
 
 // MARK: - FNV-1a 64-bit
@@ -105,8 +156,16 @@ struct CurrencyStamp: Identifiable, Codable, Equatable, Hashable, Sendable {
         CurrencyStampHash.appearance(for: currencyCode)
     }
 
+    var palette: CurrencyStampPalette {
+        CurrencyStampPalette.forCurrency(currencyCode)
+    }
+
     var regionCode: String {
         CurrencyPassportRegion.code(for: currencyCode)
+    }
+
+    var countryName: String {
+        CurrencyPassportRegion.countryName(for: regionCode)
     }
 
     var symbol: String {
@@ -128,6 +187,15 @@ enum CurrencyPassportRegion {
         }
         let prefix = String(currencyCode.prefix(2)).uppercased()
         return prefix.count == 2 ? prefix : "XX"
+    }
+
+    static func countryName(for regionCode: String) -> String {
+        if regionCode == "EU" { return "Europe" }
+        if regionCode == "XA" { return "Central Africa" }
+        if regionCode == "XO" { return "West Africa" }
+        if regionCode == "XC" { return "East Caribbean" }
+        if regionCode == "XP" { return "French Pacific" }
+        return Locale(identifier: "en_GB").localizedString(forRegionCode: regionCode) ?? regionCode
     }
 
     private static let exceptions: [String: String] = [
@@ -158,12 +226,21 @@ enum CurrencyPassportFormat {
         }
     }
 
+    static func travellerSummary(currencies: Int, regions: Int, sinceYear: Int?) -> String {
+        let currencyWord = currencies == 1 ? "currency" : "currencies"
+        let regionWord = regions == 1 ? "region" : "regions"
+        if let sinceYear {
+            return "\(currencies) \(currencyWord) stamped across \(regions) \(regionWord) since \(sinceYear)"
+        }
+        return "Convert any currency to collect your first stamp"
+    }
+
     static func latestLine(code: String, date: Date) -> String {
         "Latest · \(code) on \(dayMonth(date))"
     }
 
     static func metadataDateRate(date: Date, rate: Double) -> String {
-        "\(monthYear(date)) · \(compactRate(rate))"
+        "\(compactRate(rate)) · \(dayMonth(date))"
     }
 
     static func longDate(_ date: Date) -> String {
@@ -171,6 +248,16 @@ enum CurrencyPassportFormat {
             Date.FormatStyle()
                 .day()
                 .month(.abbreviated)
+                .year()
+                .locale(locale)
+        )
+    }
+
+    static func longMonthDate(_ date: Date) -> String {
+        date.formatted(
+            Date.FormatStyle()
+                .day()
+                .month(.wide)
                 .year()
                 .locale(locale)
         )
@@ -192,6 +279,33 @@ enum CurrencyPassportFormat {
                 .year()
                 .locale(locale)
         )
+    }
+
+    static func microStampDate(_ date: Date) -> String {
+        let month = date.formatted(
+            Date.FormatStyle()
+                .month(.abbreviated)
+                .locale(locale)
+        )
+        .uppercased()
+        let year = date.formatted(
+            Date.FormatStyle()
+                .year(.twoDigits)
+                .locale(locale)
+        )
+        return "\(month) \(year)"
+    }
+
+    static func relativeDay(_ date: Date, now: Date = Date()) -> String {
+        let calendar = Calendar(identifier: .gregorian)
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "Today"
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) {
+            return "Yesterday"
+        }
+        return longDate(date)
     }
 
     static func compactRate(_ rate: Double) -> String {
@@ -219,6 +333,14 @@ enum CurrencyPassportFormat {
         )
     }
 
+    static func wiseRate(_ rate: Double) -> String {
+        rate.formatted(
+            .number
+                .precision(.fractionLength(2))
+                .locale(locale)
+        )
+    }
+
     static func deltaPercent(_ stamped: Double, current: Double) -> Double? {
         guard stamped != 0, stamped.isFinite, current.isFinite else { return nil }
         return ((current - stamped) / stamped) * 100
@@ -240,19 +362,33 @@ enum CurrencyPassportFormat {
     }
 }
 
-// MARK: - Canvas
+// MARK: - Colour tokens
+
+enum PassportTheme {
+    static let canvas = Color(red: 0.043, green: 0.047, blue: 0.063) // #0B0C10
+    static let cover = Color(red: 0.059, green: 0.082, blue: 0.141) // #0F1524
+    static let card = Color(red: 0.086, green: 0.094, blue: 0.122) // #16181F
+    static let shareCanvas = Color(red: 0.047, green: 0.055, blue: 0.078) // #0C0E14
+    static let detailCanvas = Color(passportHex: "101218")
+    static let gold = Color(red: 0.910, green: 0.784, blue: 0.447) // #E8C872
+    static let emerald = Color(red: 0.373, green: 0.820, blue: 0.608) // #5FD19B
+    static let cobalt = Color(red: 0.498, green: 0.698, blue: 1.000) // #7FB2FF
+    static let coral = Color(red: 0.949, green: 0.482, blue: 0.447) // #F27B72
+    static let primaryText = Color(red: 0.961, green: 0.969, blue: 0.980) // #F5F7FA
+    static let secondaryText = Color(red: 0.639, green: 0.667, blue: 0.722) // #A3AAB8
+    static let tertiaryText = Color(red: 0.510, green: 0.541, blue: 0.600) // #828A99
+    static let coverTop = Color(passportHex: "121A2E")
+    static let coverMid = Color(passportHex: "0D1322")
+    static let coverBottom = Color(passportHex: "0A0E18")
+    static let sharePlaque = Color(passportHex: "141720")
+    static let shareVignette = Color(passportHex: "131D36")
+}
 
 enum CurrencyPassportCanvas {
     static let gradient = LinearGradient(
-        gradient: Gradient(stops: [
-            Gradient.Stop(color: Color(red: 0.18, green: 0.09, blue: 0.38), location: 0.00),
-            Gradient.Stop(color: Color(red: 0.21, green: 0.10, blue: 0.42), location: 0.06),
-            Gradient.Stop(color: Color(red: 0.24, green: 0.11, blue: 0.48), location: 0.09),
-            Gradient.Stop(color: Color(red: 0.13, green: 0.05, blue: 0.26), location: 0.38),
-            Gradient.Stop(color: Color(red: 0.08, green: 0.03, blue: 0.15), location: 1.00)
-        ]),
-        startPoint: .topTrailing,
-        endPoint: .bottomLeading
+        colors: [PassportTheme.canvas, PassportTheme.canvas],
+        startPoint: .top,
+        endPoint: .bottom
     )
 }
 

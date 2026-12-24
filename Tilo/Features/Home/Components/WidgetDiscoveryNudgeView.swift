@@ -19,18 +19,10 @@ struct WidgetDiscoveryNudgeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 14) {
-                    widgetPreview
-                    copyBlock
-                }
+            widgetPreview
+                .frame(maxWidth: .infinity, alignment: .center)
 
-                VStack(alignment: .leading, spacing: 12) {
-                    widgetPreview
-                        .frame(maxWidth: .infinity, alignment: .center)
-                    copyBlock
-                }
-            }
+            copyBlock
 
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
@@ -179,58 +171,60 @@ private struct WidgetMiniaturePreview: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 4) {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
                     flagBadge(fromFlag)
                     flagBadge(toFlag)
                 }
 
                 Text("\(fromCode) → \(toCode)")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.8)
 
                 Text(WidgetPreviewContent.rateCaption(rate: exchangeRate))
-                    .font(.system(size: 9, weight: .regular))
+                    .font(.system(size: 10, weight: .regular))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.8)
             }
-            .frame(width: 72, alignment: .leading)
+            .frame(width: 88, alignment: .leading)
 
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 ForEach(rows) { row in
-                    HStack(spacing: 4) {
+                    HStack(spacing: 6) {
                         Text(row.fromText)
-                            .font(.system(size: 11, weight: .regular))
+                            .font(.system(size: 13, weight: .regular))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.65)
+                            .minimumScaleFactor(0.75)
 
-                        Spacer(minLength: 4)
+                        Spacer(minLength: 6)
 
                         Text(row.toText)
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.65)
+                            .minimumScaleFactor(0.75)
                     }
-                    .padding(.vertical, 2)
-                    .padding(.horizontal, 4)
+                    .padding(.vertical, 3)
+                    .padding(.horizontal, 6)
                     .background {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
                             .fill(row.isAlternate ? Color.white.opacity(0.08) : Color.clear)
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(8)
-        .frame(width: 176)
+        .padding(12)
+        .frame(maxWidth: 268)
+        .frame(maxWidth: .infinity)
         .background {
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(Self.widgetGradient)
@@ -244,8 +238,8 @@ private struct WidgetMiniaturePreview: View {
 
     private func flagBadge(_ flag: String) -> some View {
         Text(flag)
-            .font(.system(size: 11))
-            .frame(width: 18, height: 18)
+            .font(.system(size: 14))
+            .frame(width: 22, height: 22)
             .background {
                 Circle()
                     .fill(Color.white.opacity(0.15))
@@ -308,9 +302,10 @@ enum WidgetPreviewContent {
         formatter.locale = Locale(identifier: "en_GB")
         formatter.numberStyle = .decimal
         formatter.usesGroupingSeparator = true
-        formatter.minimumFractionDigits = rate >= 10 ? 2 : 4
-        formatter.maximumFractionDigits = rate >= 10 ? 2 : 4
-        return formatter.string(from: NSNumber(value: rate)) ?? String(format: rate >= 10 ? "%.2f" : "%.4f", rate)
+        let fractionDigits = rate < 0.01 ? 6 : (rate >= 10 ? 2 : 4)
+        formatter.minimumFractionDigits = fractionDigits
+        formatter.maximumFractionDigits = fractionDigits
+        return formatter.string(from: NSNumber(value: rate)) ?? String(format: "%.\(fractionDigits)f", rate)
     }
 
     static func formatAmount(_ amount: Double, code: String) -> String {
@@ -343,7 +338,8 @@ enum WidgetPreviewContent {
         case "ZAR": return "R"
         case "BRL": return "R$"
         case "ILS": return "₪"
-        case "AED", "SAR", "QAR": return "﷼"
+        case "AED": return "د.إ"
+        case "SAR", "QAR": return "﷼"
         case "PHP": return "₱"
         case "MYR": return "RM"
         case "IDR": return "Rp"

@@ -23,10 +23,10 @@ struct CurrencyStampDetailSheet: View {
 
                 VStack(spacing: 6) {
                     Text(stamp.currencyName)
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.title2.weight(.bold))
                         .foregroundColor(PassportTheme.primaryText)
                     Text("\(stamp.currencyCode) · \(stamp.countryName) · Stamped \(CurrencyPassportFormat.longDate(stamp.firstStampedAt))")
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundColor(PassportTheme.secondaryText)
                         .multilineTextAlignment(.center)
                 }
@@ -90,10 +90,10 @@ struct CurrencyStampDetailSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Rate when stamped")
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundColor(PassportTheme.secondaryText)
                 Text("1 \(stamp.quoteCurrencyCode) = \(CurrencyPassportFormat.wiseRate(stamp.rateWhenStamped)) \(stamp.currencyCode)")
-                    .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                    .font(.headline.monospacedDigit())
                     .foregroundColor(PassportTheme.primaryText)
             }
             .padding(.vertical, 12)
@@ -107,11 +107,11 @@ struct CurrencyStampDetailSheet: View {
 
             HStack {
                 Text("Conversions: \(stamp.conversionCount)")
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundColor(PassportTheme.secondaryText)
                 Spacer()
                 Text("Last converted: \(CurrencyPassportFormat.relativeDay(stamp.lastConvertedAt))")
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundColor(PassportTheme.primaryText)
             }
             .padding(.vertical, 12)
@@ -131,18 +131,18 @@ struct CurrencyStampDetailSheet: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Live rate")
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundColor(PassportTheme.secondaryText)
                 if isLoadingRate && currentRate == nil {
                     ProgressView()
                         .tint(PassportTheme.primaryText)
                 } else if let currentRate {
                     Text("1 \(stamp.quoteCurrencyCode) = \(CurrencyPassportFormat.wiseRate(currentRate)) \(stamp.currencyCode)")
-                        .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                        .font(.headline.monospacedDigit())
                         .foregroundColor(PassportTheme.primaryText)
                 } else {
                     Text("Unavailable")
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .foregroundColor(PassportTheme.secondaryText)
                 }
             }
@@ -165,7 +165,7 @@ struct CurrencyStampDetailSheet: View {
 
         return HStack(spacing: 4) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.caption2.weight(.semibold))
             Text(CurrencyPassportFormat.deltaCopy(percent))
                 .font(.caption.weight(.semibold).monospacedDigit())
         }

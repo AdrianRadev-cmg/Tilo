@@ -177,6 +177,13 @@ final class CurrencyPassportTests: XCTestCase {
         XCTAssertEqual(CurrencyPassportFormat.stampedCountSubtitle(4), "4 currencies stamped")
     }
 
+    func testWiseRateUsesMagnitudeAwareFractionDigits() {
+        XCTAssertEqual(CurrencyPassportFormat.wiseRate(194.2), "194.20")
+        XCTAssertEqual(CurrencyPassportFormat.wiseRate(1.17), "1.1700")
+        XCTAssertEqual(CurrencyPassportFormat.wiseRate(0.005123), "0.005123")
+        XCTAssertEqual(CurrencyPassportFormat.wiseRate(0.0048), "0.004800")
+    }
+
     func testCuratedPalettesAreDistinctForFlagshipCurrencies() {
         let gbp = CurrencyStampPalette.forCurrency("GBP")
         let jpy = CurrencyStampPalette.forCurrency("JPY")

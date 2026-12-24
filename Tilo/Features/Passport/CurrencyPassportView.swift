@@ -180,15 +180,17 @@ struct CurrencyPassportView: View {
     private func statTile(icon: String, value: Int, label: String, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundColor(accent)
             Text("\(value)")
-                .font(.system(size: 24, weight: .bold).monospacedDigit())
+                .font(.title2.weight(.bold).monospacedDigit())
                 .foregroundColor(accent)
                 .contentTransition(reduceMotion ? .opacity : .numericText())
             Text(label)
-                .font(.system(size: 12, weight: .medium))
+                .font(.caption.weight(.medium))
                 .foregroundColor(PassportTheme.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -274,11 +276,11 @@ struct CurrencyPassportView: View {
             .accessibilityHidden(true)
 
             Text("Your passport is ready")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.headline)
                 .foregroundColor(PassportTheme.primaryText)
 
             Text("Convert any currency on the home screen to collect your first authentic banknote stamp.")
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundColor(PassportTheme.secondaryText)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
@@ -314,7 +316,7 @@ struct CurrencyPassportView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(PassportTheme.primaryText)
                 .frame(width: 44, height: 44)
                 .background {
@@ -348,14 +350,14 @@ struct PassportCoverHeaderCard: View {
                     Circle()
                         .stroke(PassportTheme.gold.opacity(0.7), lineWidth: 0.75)
                     Image(systemName: "globe.europe.africa.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundColor(PassportTheme.gold)
                 }
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
 
                 Text("TILO PASSPORT")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.caption2.weight(.bold))
                     .tracking(2.0)
                     .foregroundColor(PassportTheme.gold)
 
@@ -365,29 +367,24 @@ struct PassportCoverHeaderCard: View {
                     yearMenu
                 } else {
                     Text("NO. 01")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundColor(PassportTheme.gold.opacity(0.60))
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Currency Passport")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .font(.system(.title, design: .rounded).weight(.bold))
                     .tracking(-0.4)
                     .foregroundColor(PassportTheme.primaryText)
                     .accessibilityAddTraits(.isHeader)
 
                 Text(summary)
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundColor(PassportTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 16)
-
-            Rectangle()
-                .fill(PassportTheme.gold.opacity(0.16))
-                .frame(height: 0.5)
-                .padding(.top, 14)
         }
         .padding(20)
         .background(coverBackground)
@@ -428,16 +425,17 @@ struct PassportCoverHeaderCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundColor(PassportTheme.primaryText)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundColor(PassportTheme.gold)
             }
             .padding(.horizontal, 12)
             .frame(height: 32)
-            .frame(minHeight: 44)
             .background {
                 Color.clear
                     .glassEffect(.regular.interactive(), in: .capsule)
             }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("Passport year, \(yearFilter == "all" ? "All time" : yearFilter)")
     }

@@ -334,9 +334,18 @@ enum CurrencyPassportFormat {
     }
 
     static func wiseRate(_ rate: Double) -> String {
-        rate.formatted(
+        let magnitude = abs(rate)
+        let digits: Int
+        if magnitude >= 100 {
+            digits = 2
+        } else if magnitude >= 0.01 {
+            digits = 4
+        } else {
+            digits = 6
+        }
+        return rate.formatted(
             .number
-                .precision(.fractionLength(2))
+                .precision(.fractionLength(digits))
                 .locale(locale)
         )
     }

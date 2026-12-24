@@ -89,12 +89,12 @@ struct PassportShareCardView: View {
 
             VStack(spacing: 0) {
                 header
-                    .padding(.top, aspect == .story ? 32 : 24)
+                    .padding(.top, aspect == .story ? 32 : 20)
 
                 statsRow
-                    .padding(.top, 16)
+                    .padding(.top, aspect == .story ? 16 : 10)
 
-                Spacer(minLength: 10)
+                Spacer(minLength: aspect == .story ? 10 : 6)
 
                 stampGrid
 
@@ -108,13 +108,13 @@ struct PassportShareCardView: View {
                             Capsule()
                                 .stroke(PassportTheme.gold.opacity(0.45), lineWidth: 0.75)
                         )
-                        .padding(.top, 10)
+                        .padding(.top, aspect == .story ? 10 : 6)
                 }
 
-                Spacer(minLength: 10)
+                Spacer(minLength: aspect == .story ? 10 : 6)
 
                 footer
-                    .padding(.bottom, aspect == .story ? 28 : 22)
+                    .padding(.bottom, aspect == .story ? 28 : 18)
             }
             .padding(.horizontal, 24)
         }
@@ -149,7 +149,7 @@ struct PassportShareCardView: View {
     private func shareStat(value: Int, label: String, color: Color) -> some View {
         VStack(spacing: 3) {
             Text("\(value)")
-                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                .font(.system(size: aspect == .story ? 22 : 18, weight: .bold).monospacedDigit())
                 .foregroundColor(color)
             Text(label)
                 .font(.system(size: 10, weight: .medium))
@@ -165,12 +165,12 @@ struct PassportShareCardView: View {
     }
 
     private var stampGrid: some View {
-        let stampWidth: CGFloat = aspect == .story ? 92 : 88
+        let stampWidth: CGFloat = aspect == .story ? 92 : 68
         let rows = stride(from: 0, to: visibleStamps.count, by: aspect.columns).map { start in
             Array(visibleStamps[start..<min(start + aspect.columns, visibleStamps.count)])
         }
 
-        return VStack(spacing: 10) {
+        return VStack(spacing: aspect == .story ? 10 : 8) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 10) {
                     ForEach(row) { stamp in
@@ -197,7 +197,7 @@ struct PassportShareCardView: View {
             presentation: .share,
             appliesTilt: true
         )
-        .padding(.vertical, 10)
+        .padding(.vertical, aspect == .story ? 10 : 6)
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)

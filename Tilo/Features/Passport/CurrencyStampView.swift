@@ -134,7 +134,7 @@ struct CurrencyStampView: View {
                 )
         case .perforatedPostage:
             PerforatedStampShape(toothRadius: 3 * scale, spacing: 9 * scale)
-                .fill(fill, style: FillStyle(eoFill: true))
+                .fill(fill)
                 .overlay(
                     PerforatedStampShape(toothRadius: 3 * scale, spacing: 9 * scale)
                         .stroke(ink, lineWidth: 1.25 * scale)
@@ -448,7 +448,7 @@ struct CurrencyPassportMiniSeals: View {
                     )
             case .perforatedPostage:
                 PerforatedStampShape(toothRadius: 1.4, spacing: 4)
-                    .fill(fill, style: FillStyle(eoFill: true))
+                    .fill(fill)
                     .overlay(
                         PerforatedStampShape(toothRadius: 1.4, spacing: 4)
                             .stroke(stroke, lineWidth: 1)
@@ -593,29 +593,59 @@ struct PerforatedStampShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         let radius = min(toothRadius, min(rect.width, rect.height) / 6)
-        path.addRect(rect)
+        let corners = [
+            CGPoint(x: rect.minX, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.maxY),
+            CGPoint(x: rect.minX, y: rect.maxY)
+        ]
 
-        func punch(along start: CGPoint, end: CGPoint) {
-            let dx = end.x - start.x
-            let dy = end.y - start.y
-            let length = max(hypot(dx, dy), 0.001)
-            let count = max(Int((length / spacing).rounded(.down)), 1)
-            for index in 0...count {
-                let t = CGFloat(index) / CGFloat(count)
-                let centre = CGPoint(x: start.x + dx * t, y: start.y + dy * t)
-                path.addEllipse(in: CGRect(
-                    x: centre.x - radius,
-                    y: centre.y - radius,
-                    width: radius * 2,
-                    height: radius * 2
-                ))
-            }
+        path.move(to: corners[0])
+        for index in 0..<corners.count {
+            let start = corners[index]
+            let end = corners[(index + 1) % corners.count]
+            addPerforatedEdge(to: &path, from: start, to: end, radius: radius)
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    /// Walks one edge clockwise, leaving square corners and cutting inward semicircle notches.
+    private func addPerforatedEdge(to path: inout Path, from start: CGPoint, to end: CGPoint, radius: CGFloat) {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let length = max(hypot(dx, dy), 0.001)
+        let ux = dx / length
+        let uy = dy / length
+        let cornerInset = radius
+        let usable = max(length - cornerInset * 2, radius * 2)
+        let pitch = max(spacing, radius * 2 + 0.5)
+        let count = max(Int((usable / pitch).rounded(.down)), 1)
+        let gap = usable / CGFloat(count)
+
+        for index in 0..<count {
+            let centreDistance = cornerInset + gap * (CGFloat(index) + 0.5)
+            let centre = CGPoint(
+                x: start.x + ux * centreDistance,
+                y: start.y + uy * centreDistance
+            )
+            let notchStart = CGPoint(x: centre.x - ux * radius, y: centre.y - uy * radius)
+            let notchEnd = CGPoint(x: centre.x + ux * radius, y: centre.y + uy * radius)
+            path.addLine(to: notchStart)
+
+            let startAngle = Angle(radians: Double(atan2(notchStart.y - centre.y, notchStart.x - centre.x)))
+            let endAngle = Angle(radians: Double(atan2(notchEnd.y - centre.y, notchEnd.x - centre.x)))
+            // Clockwise perimeter + inward bulge is the counter-clockwise semicircle.
+            path.addArc(
+                center: centre,
+                radius: radius,
+                startAngle: startAngle,
+                endAngle: endAngle,
+                clockwise: false
+            )
+            path.addLine(to: notchEnd)
         }
 
-        punch(along: CGPoint(x: rect.minX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.minY))
-        punch(along: CGPoint(x: rect.maxX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.maxY))
-        punch(along: CGPoint(x: rect.maxX, y: rect.maxY), end: CGPoint(x: rect.minX, y: rect.maxY))
-        punch(along: CGPoint(x: rect.minX, y: rect.maxY), end: CGPoint(x: rect.minX, y: rect.minY))
-        return path
+        path.addLine(to: end)
     }
 }

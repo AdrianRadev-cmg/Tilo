@@ -28,6 +28,7 @@ final class LandingModeManager {
     private(set) var lastDetectedCountryCode: String?
     private(set) var statusMessage: String?
     var pendingDetectedCurrencyCode: String?
+    private(set) var convertDeepLinkTick = 0
 
     private var activity: Activity<TiloLiveActivityAttributes>?
     private let defaults: UserDefaults
@@ -53,6 +54,9 @@ final class LandingModeManager {
         arrivalDetector.onCountryDetected = { [weak self] country in
             self?.handleDetectedCountry(country)
         }
+        arrivalDetector.onAuthorizationChange = { [weak self] in
+            self?.refreshLocationDeniedMessage()
+        }
         reattachExistingActivity()
         if autoDetectOnArrival {
             arrivalDetector.start()
@@ -61,6 +65,27 @@ final class LandingModeManager {
 
     var areActivitiesEnabled: Bool {
         ActivityAuthorizationInfo().areActivitiesEnabled
+    }
+
+    var liveActivitiesNeedSettings: Bool {
+        !isSimulator && !areActivitiesEnabled
+    }
+
+    var locationNeedsSettings: Bool {
+        switch arrivalDetector.authorizationStatus {
+        case .denied, .restricted:
+            return autoDetectOnArrival
+        default:
+            return false
+        }
+    }
+
+    var showsOpenSettingsButton: Bool {
+        liveActivitiesNeedSettings || locationNeedsSettings
+    }
+
+    func requestConvertFromLiveActivity() {
+        convertDeepLinkTick += 1
     }
 
     var isSimulator: Bool {
@@ -157,7 +182,7 @@ final class LandingModeManager {
         }
 
         guard areActivitiesEnabled else {
-            statusMessage = "Live Activities are off for Tilo. Turn them on in Settings, then pin Landing Mode again."
+            statusMessage = "Live Activities are off for Tilo. Open Settings to allow them, then pin Landing Mode again."
             return false
         }
 
@@ -248,10 +273,14 @@ final class LandingModeManager {
         persist()
         if enabled {
             arrivalDetector.start()
+            refreshLocationDeniedMessage()
         } else {
             arrivalDetector.stop()
             lastDetectedCountryCode = nil
             pendingDetectedCurrencyCode = nil
+            if statusMessage?.contains("Location is off") == true {
+                statusMessage = nil
+            }
             persist()
         }
     }
@@ -260,6 +289,21 @@ final class LandingModeManager {
         reattachExistingActivity()
         if autoDetectOnArrival {
             arrivalDetector.refreshIfAuthorised()
+            refreshLocationDeniedMessage()
+        }
+    }
+
+    func refreshLocationDeniedMessage() {
+        guard autoDetectOnArrival else { return }
+        switch arrivalDetector.authorizationStatus {
+        case .denied, .restricted:
+            statusMessage = "Location is off for Tilo. Open Settings to allow arrival detection."
+        case .authorizedWhenInUse, .authorizedAlways:
+            if statusMessage?.contains("Location is off") == true {
+                statusMessage = nil
+            }
+        default:
+            break
         }
     }
 

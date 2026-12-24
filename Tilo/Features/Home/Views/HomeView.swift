@@ -244,14 +244,38 @@ struct HomeView: View {
 
     private func applyDetectedLandingCurrency(_ code: String) {
         guard let currency = Currency.mockData.first(where: { $0.code == code }) else { return }
-        toCurrencyCode = currency.code
-        toCurrencyName = currency.name
-        toFlagEmoji = currency.flag
         selectedTab = 0
+        showLandingMode = false
+
+        if code == toCurrencyCode {
+            return
+        }
+
+        if code == fromCurrencyCode {
+            let previousToCode = toCurrencyCode
+            let previousToName = toCurrencyName
+            let previousToFlag = toFlagEmoji
+            toCurrencyCode = fromCurrencyCode
+            toCurrencyName = fromCurrencyName
+            toFlagEmoji = fromFlagEmoji
+            fromCurrencyCode = previousToCode
+            fromCurrencyName = previousToName
+            fromFlagEmoji = previousToFlag
+        } else {
+            toCurrencyCode = currency.code
+            toCurrencyName = currency.name
+            toFlagEmoji = currency.flag
+        }
+
         saveCurrencyState()
         Task {
             await updateConversion()
         }
+    }
+
+    private func handleConvertDeepLink() {
+        selectedTab = 0
+        showLandingMode = false
     }
     
     // MARK: - App Store Review Prompt
@@ -885,6 +909,13 @@ struct HomeView: View {
                         .padding(.horizontal, max(16, geometry.size.width * 0.04))
                         .padding(.top, 8)
                         .padding(.bottom, 12)
+
+                        if landingMode.isActive {
+                            landingModeLivePill
+                                .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                                .padding(.bottom, 12)
+                                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                        }
                         
                         // Purple section with currency cards
                         ZStack {
@@ -1100,14 +1131,8 @@ struct HomeView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .overlay(alignment: .top) {
-                if landingMode.isActive && stampToastCode == nil {
-                    landingModeLivePill
-                        .padding(.top, 56)
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                }
-            }
             .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.86), value: stampToastCode)
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.86), value: landingMode.isActive)
             .tabItem {
                 Image(systemName: "arrow.left.arrow.right.circle.fill")
                 Text("Convert")
@@ -1186,6 +1211,9 @@ struct HomeView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .accessibilityAddTraits(.isModal)
+            }
+            .onChange(of: landingMode.convertDeepLinkTick) { _, _ in
+                handleConvertDeepLink()
             }
             .onChange(of: cardFeeSettings.includeFeeInMainConverter) { _, _ in
                 refreshConversionForFeeChange()

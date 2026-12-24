@@ -58,8 +58,8 @@ struct AppContentView: View {
             HomeView()
                 .preferredColorScheme(.dark)
             .onOpenURL { url in
-                // Landing Mode Live Activity tap — Convert is already the root tab.
                 if url.scheme == "tilo" && url.host == "convert" {
+                    LandingModeManager.shared.requestConvertFromLiveActivity()
                     return
                 }
                 // Handle widget tap

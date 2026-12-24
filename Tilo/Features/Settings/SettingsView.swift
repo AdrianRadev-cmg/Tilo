@@ -107,6 +107,9 @@ struct SettingsView: View {
             .presentationDragIndicator(.visible)
             .accessibilityAddTraits(.isModal)
         }
+        .onChange(of: landingMode.convertDeepLinkTick) { _, _ in
+            showLandingMode = false
+        }
         .transaction { transaction in
             if reduceMotion {
                 transaction.animation = nil

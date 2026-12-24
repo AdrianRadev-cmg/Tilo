@@ -9,6 +9,7 @@
 
 import CoreLocation
 import Foundation
+import MapKit
 
 enum CountryCurrencyMapper {
     /// Top travel destinations. Eurozone members share EUR.
@@ -195,8 +196,11 @@ enum CountryCurrencyMapper {
 @MainActor
 final class LandingArrivalDetector: NSObject, CLLocationManagerDelegate {
     var onCountryDetected: ((String) -> Void)?
+    var onAuthorizationChange: (() -> Void)?
 
     private let manager = CLLocationManager()
+    /// `CLGeocoder` is deprecated in iOS 26 in favour of `MKReverseGeocodingRequest`.
+    /// Keep the Core Location path for any pre-iOS 26 fallback.
     private let geocoder = CLGeocoder()
     private var isRunning = false
 
@@ -220,6 +224,7 @@ final class LandingArrivalDetector: NSObject, CLLocationManagerDelegate {
         case .authorizedWhenInUse, .authorizedAlways:
             manager.requestLocation()
         case .denied, .restricted:
+            // The sheet reads authorization and offers Open Settings.
             break
         @unknown default:
             break
@@ -244,6 +249,7 @@ final class LandingArrivalDetector: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Task { @MainActor in
             guard self.isRunning else { return }
+            self.onAuthorizationChange?()
             switch manager.authorizationStatus {
             case .authorizedWhenInUse, .authorizedAlways:
                 manager.requestLocation()
@@ -265,6 +271,32 @@ final class LandingArrivalDetector: NSObject, CLLocationManagerDelegate {
     }
 
     private func resolveCountry(from location: CLLocation) async {
+        if #available(iOS 26.0, *) {
+            await resolveCountryWithMapKit(from: location)
+        } else {
+            await resolveCountryWithCoreLocation(from: location)
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func resolveCountryWithMapKit(from location: CLLocation) async {
+        do {
+            guard let request = MKReverseGeocodingRequest(location: location) else {
+                await resolveCountryWithCoreLocation(from: location)
+                return
+            }
+            let mapItems = try await request.mapItems
+            if let country = mapItems.first?.placemark.isoCountryCode, !country.isEmpty {
+                onCountryDetected?(country.uppercased())
+                return
+            }
+        } catch {
+            // Fall through to Core Location if MapKit cannot resolve the country.
+        }
+        await resolveCountryWithCoreLocation(from: location)
+    }
+
+    private func resolveCountryWithCoreLocation(from location: CLLocation) async {
         do {
             let placemarks = try await geocoder.reverseGeocodeLocation(location)
             guard let country = placemarks.first?.isoCountryCode, !country.isEmpty else { return }

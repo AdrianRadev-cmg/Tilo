@@ -21,6 +21,7 @@ final class CurrencyChartViewModel: ObservableObject {
     @Published private(set) var rates: [ExchangeRate] = []
     @Published private(set) var loadState: ChartLoadState = .loading
     @Published private(set) var lastUpdated: Date?
+    @Published private(set) var loadedTimeframe: HistoricalTimeframe?
 
     private let fromCurrency: String
     private let toCurrency: String
@@ -47,14 +48,17 @@ final class CurrencyChartViewModel: ObservableObject {
         case .rates(let historicalData):
             rates = historicalData.map { ExchangeRate(date: $0.date, rate: $0.rate) }
             lastUpdated = historicalData.last?.date
+            loadedTimeframe = timeframe
             loadState = rates.count >= 2 ? .loaded : .unavailable
             debugLog("📊 Chart updated with \(rates.count) real points")
         case .unsupportedPair:
             rates = []
             lastUpdated = nil
+            loadedTimeframe = nil
             loadState = .unsupported
         case .unavailable:
             if rates.isEmpty {
+                loadedTimeframe = nil
                 loadState = .unavailable
             }
         }
@@ -91,6 +95,7 @@ struct CurrencyChartView: View {
     @State private var entitlements = ProEntitlementManager.shared
     @StateObject private var viewModel: CurrencyChartViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(fromCurrency: String, toCurrency: String) {
         debugLog("🔄 CurrencyChartView init: \(fromCurrency) → \(toCurrency)")
@@ -110,6 +115,8 @@ struct CurrencyChartView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .allowsHitTesting(entitlements.isPro)
+        .accessibilityHidden(!entitlements.isPro)
         .background(chartCardBackground)
         .overlay(chartCardHighlight)
         .overlay {
@@ -122,7 +129,6 @@ struct CurrencyChartView: View {
                 )
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16))
         .task(id: selectedRange) {
             selectedRate = nil
             await viewModel.fetchRates(for: selectedRange)
@@ -342,14 +348,38 @@ struct CurrencyChartView: View {
                 showsRetry: true
             )
         case .loaded:
-            CurrencyLineChart(
-                rates: viewModel.rates,
-                selectedRate: $selectedRate,
-                highRate: viewModel.highRate,
-                lowRate: viewModel.lowRate,
-                timeframe: selectedRange
-            )
+            VStack(alignment: .leading, spacing: 10) {
+                ratePulseLine
+                CurrencyLineChart(
+                    rates: viewModel.rates,
+                    selectedRate: $selectedRate,
+                    highRate: viewModel.highRate,
+                    lowRate: viewModel.lowRate,
+                    timeframe: selectedRange
+                )
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: ratePulseSnapshot)
         }
+    }
+
+    @ViewBuilder
+    private var ratePulseLine: some View {
+        if let snapshot = ratePulseSnapshot {
+            RatePulseBadgeView(snapshot: snapshot)
+                .transition(.opacity)
+        }
+    }
+
+    private var ratePulseSnapshot: RatePulseSnapshot? {
+        guard viewModel.loadState == .loaded, let range = viewModel.loadedTimeframe else {
+            return nil
+        }
+        return RatePulseAnalyzer.analyse(
+            fromCode: fromCurrencyCode,
+            toCode: toCurrencyCode,
+            range: range,
+            points: viewModel.rates.map { HistoricalRate(date: $0.date, rate: $0.rate) }
+        )
     }
 
     private func emptyState(title: String, detail: String, showsRetry: Bool = false) -> some View {

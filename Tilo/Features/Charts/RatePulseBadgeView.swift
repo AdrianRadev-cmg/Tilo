@@ -13,11 +13,10 @@ struct RatePulseBadgeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Circle()
-                .fill(accent)
-                .frame(width: 6, height: 6)
-                .padding(.top, 5)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: snapshot.state.symbolName)
+                .font(.caption2.weight(.semibold))
+                .foregroundColor(accent)
                 .accessibilityHidden(true)
 
             Text(snapshot.headline)
@@ -25,22 +24,12 @@ struct RatePulseBadgeView: View {
                 .foregroundColor(accent)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .modifier(RatePulseNumericTransition(enabled: !reduceMotion, value: snapshot.headline))
+                .contentTransition(reduceMotion ? .identity : .numericText())
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            Capsule()
-                .fill(accent.opacity(0.12))
-        )
-        .overlay(
-            Capsule()
-                .stroke(accent.opacity(0.28), lineWidth: 0.5)
-        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(snapshot.headline)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: snapshot.headline)
+        .accessibilityLabel(snapshot.accessibilityLabel)
+        .animation(.easeOut(duration: 0.2), value: snapshot.headline)
     }
 
     private var accent: Color {
@@ -61,19 +50,15 @@ extension RatePulseState {
             return Color(red: 227 / 255, green: 184 / 255, blue: 111 / 255) // #E3B86F
         }
     }
-}
 
-private struct RatePulseNumericTransition: ViewModifier {
-    let enabled: Bool
-    let value: String
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content
-                .contentTransition(.numericText())
-                .animation(.easeOut(duration: 0.2), value: value)
-        } else {
-            content
+    var symbolName: String {
+        switch self {
+        case .nearHigh, .aboveAverage:
+            return "arrow.up.right"
+        case .steady:
+            return "minus"
+        case .belowAverage, .nearLow:
+            return "arrow.down.right"
         }
     }
 }

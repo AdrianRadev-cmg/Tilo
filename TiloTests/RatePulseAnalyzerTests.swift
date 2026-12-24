@@ -23,9 +23,14 @@ final class RatePulseAnalyzerTests: XCTestCase {
         XCTAssertEqual(snapshot?.periodMean ?? 0, 105, accuracy: 0.0001)
         XCTAssertEqual(snapshot?.percentileRank ?? 0, 1, accuracy: 0.0001)
         XCTAssertGreaterThanOrEqual(snapshot?.rangeSpreadPercent ?? 0, 0.5)
+        XCTAssertGreaterThanOrEqual(snapshot?.deltaPercentVsAverage ?? 0, 0.5)
         XCTAssertEqual(
             snapshot?.headline,
-            "Strong buying power · Near 30-day high (+4.8% vs average)"
+            "Near 30-day high · +4.8% vs average"
+        )
+        XCTAssertEqual(
+            snapshot?.accessibilityLabel,
+            "Near 30-day high, +4.8% versus average"
         )
     }
 
@@ -42,7 +47,7 @@ final class RatePulseAnalyzerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(snapshot?.deltaPercentVsAverage ?? 0, 0.5)
         XCTAssertEqual(
             snapshot?.headline,
-            "Above 30-day average · +1.0% more JPY per GBP"
+            "Above 30-day average · +1.0% more JPY"
         )
     }
 
@@ -58,7 +63,7 @@ final class RatePulseAnalyzerTests: XCTestCase {
         XCTAssertLessThan(abs(snapshot?.deltaPercentVsAverage ?? 99), 0.5)
         XCTAssertEqual(
             snapshot?.headline,
-            "Steady rate · Right around the 30-day average"
+            "Steady · Near the 30-day average"
         )
     }
 
@@ -76,7 +81,7 @@ final class RatePulseAnalyzerTests: XCTestCase {
         XCTAssertEqual(snapshot?.toCode, "AED")
         XCTAssertEqual(
             snapshot?.headline,
-            "Steady rate · Right around the 30-day average"
+            "Steady · Near the 30-day average"
         )
     }
 
@@ -93,7 +98,7 @@ final class RatePulseAnalyzerTests: XCTestCase {
         XCTAssertLessThanOrEqual(snapshot?.deltaPercentVsAverage ?? 0, -0.5)
         XCTAssertEqual(
             snapshot?.headline,
-            "Softer than usual · Below the 30-day average (-1.6% vs average)"
+            "Below 30-day average · -1.6%"
         )
     }
 
@@ -108,10 +113,56 @@ final class RatePulseAnalyzerTests: XCTestCase {
         XCTAssertEqual(snapshot?.state, .nearLow)
         XCTAssertEqual(snapshot?.percentileRank ?? 1, 0, accuracy: 0.0001)
         XCTAssertEqual(snapshot?.periodLow ?? 0, 1.15, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(snapshot?.deltaPercentVsAverage ?? 0, -0.5)
         XCTAssertEqual(
             snapshot?.headline,
-            "Softer than usual · Near 30-day low (-2.1% vs average)"
+            "Near 30-day low · -2.1% vs average"
         )
+        XCTAssertEqual(
+            snapshot?.accessibilityLabel,
+            "Near 30-day low, -2.1% versus average"
+        )
+    }
+
+    func testHighPercentileWithNegativeDeltaIsNotNearHigh() {
+        let snapshot = analyse(
+            from: "GBP",
+            to: "JPY",
+            range: .oneMonth,
+            rates: [1, 2, 3, 4, 5, 6, 7, 100, 8]
+        )
+
+        XCTAssertGreaterThanOrEqual(snapshot?.percentileRank ?? 0, 0.85)
+        XCTAssertLessThan(snapshot?.deltaPercentVsAverage ?? 0, 0)
+        XCTAssertNotEqual(snapshot?.state, .nearHigh)
+        XCTAssertEqual(snapshot?.state, .belowAverage)
+        XCTAssertFalse(snapshot?.headline.contains("high") == true)
+    }
+
+    func testLowPercentileWithPositiveDeltaIsNotNearLow() {
+        let snapshot = analyse(
+            from: "GBP",
+            to: "JPY",
+            range: .oneMonth,
+            rates: [100, 99, 98, 97, 96, 95, 1, 94]
+        )
+
+        XCTAssertLessThanOrEqual(snapshot?.percentileRank ?? 1, 0.15)
+        XCTAssertGreaterThan(snapshot?.deltaPercentVsAverage ?? 0, 0)
+        XCTAssertNotEqual(snapshot?.state, .nearLow)
+        XCTAssertEqual(snapshot?.state, .aboveAverage)
+        XCTAssertFalse(snapshot?.headline.contains("low") == true)
+    }
+
+    func testNearZeroDeltasFormatWithoutSignedZero() {
+        XCTAssertEqual(RatePulseAnalyzer.signedPercent(-0.02), "0.0%")
+        XCTAssertEqual(RatePulseAnalyzer.signedPercent(0.02), "0.0%")
+        XCTAssertEqual(RatePulseAnalyzer.signedPercent(-0.04), "0.0%")
+        XCTAssertEqual(RatePulseAnalyzer.signedPercent(0.04), "0.0%")
+        XCTAssertEqual(RatePulseAnalyzer.signedPercent(0.05), "+0.1%")
+        XCTAssertEqual(RatePulseAnalyzer.signedPercent(-0.05), "-0.1%")
+        XCTAssertNotEqual(RatePulseAnalyzer.signedPercent(-0.02), "-0.0%")
+        XCTAssertNotEqual(RatePulseAnalyzer.signedPercent(0.02), "+0.0%")
     }
 
     func testFewerThanThreeValidPointsReturnsNil() {
@@ -130,6 +181,28 @@ final class RatePulseAnalyzerTests: XCTestCase {
         XCTAssertNil(
             analyse(from: "USD", to: "AED", range: .oneYear, rates: [0, -3.67, 3.67])
         )
+    }
+
+    func testCurrentRateUsesTheLatestDateEvenIfPointsAreUnsorted() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let points = [
+            HistoricalRate(date: start.addingTimeInterval(86_400 * 5), rate: 110),
+            HistoricalRate(date: start, rate: 100),
+            HistoricalRate(date: start.addingTimeInterval(86_400 * 2), rate: 104),
+            HistoricalRate(date: start.addingTimeInterval(86_400), rate: 102),
+            HistoricalRate(date: start.addingTimeInterval(86_400 * 4), rate: 108),
+            HistoricalRate(date: start.addingTimeInterval(86_400 * 3), rate: 106)
+        ]
+
+        let snapshot = RatePulseAnalyzer.analyse(
+            fromCode: "GBP",
+            toCode: "JPY",
+            range: .oneMonth,
+            points: points
+        )
+
+        XCTAssertEqual(snapshot?.currentRate ?? 0, 110, accuracy: 0.0001)
+        XCTAssertEqual(snapshot?.state, .nearHigh)
     }
 
     func testTimeframeLabelsMatchEveryChartRange() {

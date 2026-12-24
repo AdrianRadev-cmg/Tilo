@@ -31,6 +31,13 @@ struct RatePulseSnapshot: Equatable, Sendable {
     let rangeSpreadPercent: Double
     let state: RatePulseState
     let headline: String
+
+    /// VoiceOver copy with a comma pause and the word "versus" spelled out.
+    var accessibilityLabel: String {
+        headline
+            .replacingOccurrences(of: " · ", with: ", ")
+            .replacingOccurrences(of: " vs ", with: " versus ")
+    }
 }
 
 enum RatePulseAnalyzer {
@@ -49,14 +56,17 @@ enum RatePulseAnalyzer {
         range: HistoricalTimeframe,
         points: [HistoricalRate]
     ) -> RatePulseSnapshot? {
-        let validRates = points.compactMap { point -> Double? in
-            guard point.rate.isFinite, point.rate > 0 else { return nil }
-            return point.rate
+        let validPoints = points.filter { point in
+            point.rate.isFinite && point.rate > 0
         }
 
-        guard validRates.count >= minimumPointCount else { return nil }
+        guard validPoints.count >= minimumPointCount else { return nil }
 
-        let currentRate = validRates[validRates.count - 1]
+        guard let currentRate = validPoints.max(by: { $0.date < $1.date })?.rate else {
+            return nil
+        }
+
+        let validRates = validPoints.map(\.rate)
         guard let periodHigh = validRates.max(),
               let periodLow = validRates.min(),
               periodHigh > 0,
@@ -97,7 +107,6 @@ enum RatePulseAnalyzer {
             state: state,
             headline: headline(
                 state: state,
-                fromCode: fromCode,
                 toCode: toCode,
                 range: range,
                 deltaPercentVsAverage: deltaPercentVsAverage
@@ -126,10 +135,12 @@ enum RatePulseAnalyzer {
         if rangeSpreadPercent < flatSpreadPercent {
             return .steady
         }
-        if percentileRank >= nearExtremePercentileHigh {
+        if percentileRank >= nearExtremePercentileHigh,
+           deltaPercentVsAverage >= meaningfulMovePercent {
             return .nearHigh
         }
-        if percentileRank <= nearExtremePercentileLow {
+        if percentileRank <= nearExtremePercentileLow,
+           deltaPercentVsAverage <= -meaningfulMovePercent {
             return .nearLow
         }
         if deltaPercentVsAverage >= meaningfulMovePercent {
@@ -143,7 +154,6 @@ enum RatePulseAnalyzer {
 
     static func headline(
         state: RatePulseState,
-        fromCode: String,
         toCode: String,
         range: HistoricalTimeframe,
         deltaPercentVsAverage: Double
@@ -153,31 +163,33 @@ enum RatePulseAnalyzer {
 
         switch state {
         case .nearHigh:
-            return "Strong buying power · Near \(label) high (\(signedDelta) vs average)"
+            return "Near \(label) high · \(signedDelta) vs average"
         case .aboveAverage:
-            return "Above \(label) average · \(signedDelta) more \(toCode) per \(fromCode)"
+            return "Above \(label) average · \(signedDelta) more \(toCode)"
         case .steady:
-            return "Steady rate · Right around the \(label) average"
+            return "Steady · Near the \(label) average"
         case .belowAverage:
-            return "Softer than usual · Below the \(label) average (\(signedDelta) vs average)"
+            return "Below \(label) average · \(signedDelta)"
         case .nearLow:
-            return "Softer than usual · Near \(label) low (\(signedDelta) vs average)"
+            return "Near \(label) low · \(signedDelta) vs average"
         }
     }
 
     static func signedPercent(_ value: Double) -> String {
-        let magnitude = abs(value).formatted(
+        let rounded = (value * 10).rounded() / 10
+        let magnitude = abs(rounded).formatted(
             .number
                 .precision(.fractionLength(1))
                 .locale(locale)
         )
-        if value > 0 {
+        // Round first so values such as ±0.02 never render as "+0.0%" or "-0.0%".
+        if magnitude == "0.0" || rounded == 0 {
+            return "0.0%"
+        }
+        if rounded > 0 {
             return "+\(magnitude)%"
         }
-        if value < 0 {
-            return "-\(magnitude)%"
-        }
-        return "\(magnitude)%"
+        return "-\(magnitude)%"
     }
 
     private static func percentileRank(of current: Double, in rates: [Double]) -> Double {

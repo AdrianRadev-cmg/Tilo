@@ -217,6 +217,10 @@ extension Analytics {
         static let errorShown = "error_shown"
         static let offlineModeEntered = "offline_mode_entered"
         static let offlineModeExited = "offline_mode_exited"
+
+        // Camera scanner — counts only; never the scanned text or image
+        static let cameraScannerOpened = "camera_scanner_opened"
+        static let cameraPriceApplied = "camera_price_applied"
     }
 }
 
@@ -319,6 +323,20 @@ extension Analytics {
     func trackRestoreCompleted(isPro: Bool = Analytics.currentIsPro) {
         track(Event.restoreCompleted, with: [
             "is_pro": isPro
+        ])
+    }
+
+    func trackCameraScannerOpened(fromCurrency: String, toCurrency: String) {
+        track(Event.cameraScannerOpened, with: [
+            "from_currency": fromCurrency,
+            "to_currency": toCurrency
+        ])
+    }
+
+    func trackCameraPriceApplied(fromCurrency: String, toCurrency: String) {
+        track(Event.cameraPriceApplied, with: [
+            "from_currency": fromCurrency,
+            "to_currency": toCurrency
         ])
     }
 }

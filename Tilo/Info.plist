@@ -37,6 +37,10 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 
+	<!-- Camera scanner: on-device price-tag and menu OCR -->
+	<key>NSCameraUsageDescription</key>
+	<string>Tilo uses the camera to scan price tags and menus for instant currency conversion on your device.</string>
+
 	<!-- Alternate Home Screen icons (Tilo Pro) -->
 	<key>CFBundleIcons</key>
 	<dict>

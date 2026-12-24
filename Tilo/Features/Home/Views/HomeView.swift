@@ -161,6 +161,7 @@ struct HomeView: View {
     @State private var errorMessage: String = ""
     @State private var showSatisfactionPrompt: Bool = false
     @State private var isReviewPromptScheduled: Bool = false
+    @State private var didHandleSatisfactionDismiss: Bool = false
     @State private var showWidgetNudge: Bool = false
     @State private var showWidgetGuide: Bool = false
     @State private var hasTrackedWidgetNudgeShown: Bool = false
@@ -168,7 +169,7 @@ struct HomeView: View {
     @StateObject private var exchangeService = ExchangeRateService.shared
     @StateObject private var networkMonitor = NetworkMonitor.shared
     @Environment(\.requestReview) private var requestReview
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
     
     // Preview-only debug controls
     var tintOpacity: Double = 0.6
@@ -216,77 +217,109 @@ struct HomeView: View {
     }
     
     // MARK: - App Store Review Prompt
-    /// Shows the satisfaction prompt only after genuine usage.
+    /// Requests the native review prompt after genuine usage, then the fallback sheet after 122 days.
     private func checkForReviewPrompt() {
-        guard ReviewPromptManager.shared.isEligible else { return }
         guard !showSatisfactionPrompt && !isReviewPromptScheduled else { return }
-        
+
+        if ReviewPromptManager.shared.shouldShowFallbackSheet {
+            scheduleFallbackReviewSheet()
+        } else if ReviewPromptManager.shared.shouldRequestNativeReview {
+            scheduleNativeReviewRequest()
+        }
+    }
+
+    private func scheduleNativeReviewRequest() {
         isReviewPromptScheduled = true
-        
-        // Short delay so the converter is usable before the prompt appears
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            guard ReviewPromptManager.shared.isEligible else {
+            guard ReviewPromptManager.shared.shouldRequestNativeReview else {
                 isReviewPromptScheduled = false
+                refreshWidgetNudgeVisibility()
                 return
             }
-            
+
+            ReviewPromptManager.shared.recordNativeReviewRequest()
+            Analytics.shared.track(Analytics.Event.nativeReviewPromptShown)
+            requestReview()
+            isReviewPromptScheduled = false
+            refreshWidgetNudgeVisibility()
+        }
+    }
+
+    private func scheduleFallbackReviewSheet() {
+        isReviewPromptScheduled = true
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            guard ReviewPromptManager.shared.shouldShowFallbackSheet else {
+                isReviewPromptScheduled = false
+                refreshWidgetNudgeVisibility()
+                return
+            }
+
             Analytics.shared.trackSatisfactionPromptShown(
                 conversionCount: AppUsageTracker.shared.completedConversionCount,
                 sessionCount: AppUsageTracker.shared.distinctSessionCount
             )
-            
-            withAnimation(promptAnimation) {
-                showSatisfactionPrompt = true
-                showWidgetNudge = false
-            }
+            Analytics.shared.trackReviewFallbackSheetShown(
+                conversionCount: AppUsageTracker.shared.completedConversionCount,
+                sessionCount: AppUsageTracker.shared.distinctSessionCount
+            )
+
+            didHandleSatisfactionDismiss = false
+            showSatisfactionPrompt = true
+            showWidgetNudge = false
             isReviewPromptScheduled = false
         }
     }
-    
-    /// Called when user taps "Yes, I like it"
+
+    /// Called when the user taps "Rate Tilo". Opens the App Store write-review page.
     private func handleSatisfactionYes() {
         Analytics.shared.trackSatisfactionYesTapped()
+        Analytics.shared.trackReviewWriteReviewOpened()
         ReviewPromptManager.shared.markCompleted()
-        
-        withAnimation(promptAnimation) {
-            showSatisfactionPrompt = false
+        didHandleSatisfactionDismiss = true
+        showSatisfactionPrompt = false
+
+        if let url = ReviewPromptManager.writeReviewURL {
+            openURL(url)
         }
-        
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            Analytics.shared.track(Analytics.Event.nativeReviewPromptShown)
-            requestReview()
-        }
+
+        refreshWidgetNudgeVisibility()
     }
-    
-    /// Called when user taps "Not really"
+
+    /// Called after feedback is copied or sent.
     private func handleSatisfactionNo() {
         Analytics.shared.trackSatisfactionNoTapped()
         ReviewPromptManager.shared.markCompleted()
-        
-        withAnimation(promptAnimation) {
-            showSatisfactionPrompt = false
-        }
-        
+        didHandleSatisfactionDismiss = true
+        showSatisfactionPrompt = false
         refreshWidgetNudgeVisibility()
     }
-    
-    /// Neutral dismissal: Maybe later or the dimmed backdrop. Does not burn the prompt.
+
+    /// Neutral dismissal: Not now, Close, or swipe. Does not burn the prompt.
     private func handleSatisfactionNeutralDismiss(method: String) {
         Analytics.shared.trackSatisfactionPromptDismissed(method: method)
         ReviewPromptManager.shared.recordNeutralDismissal()
-        
-        withAnimation(promptAnimation) {
-            showSatisfactionPrompt = false
-        }
-        
+        didHandleSatisfactionDismiss = true
+        showSatisfactionPrompt = false
         refreshWidgetNudgeVisibility()
+    }
+
+    private func handleSatisfactionSheetDismiss() {
+        if didHandleSatisfactionDismiss {
+            didHandleSatisfactionDismiss = false
+            refreshWidgetNudgeVisibility()
+            return
+        }
+
+        handleSatisfactionNeutralDismiss(method: "swipe")
     }
     
     // MARK: - Widget discovery nudge
     private func refreshWidgetNudgeVisibility() {
         let reviewPromptBlocking = showSatisfactionPrompt
             || isReviewPromptScheduled
-            || ReviewPromptManager.shared.isEligible
+            || ReviewPromptManager.shared.isReviewFlowPending
         let shouldShow = selectedTab == 0
             && !reviewPromptBlocking
             && WidgetNudgeStore.isEligible
@@ -317,16 +350,12 @@ struct HomeView: View {
         }
     }
     
-    private var promptAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)
-    }
-    
     private var nudgeAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.86)
+        .easeOut(duration: 0.2)
     }
     
     private var widgetNudgeTransition: AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
+        .opacity
     }
     
     private func recordUserConversionIfNeeded(_ didConvert: Bool) {
@@ -836,6 +865,18 @@ struct HomeView: View {
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
+            .sheet(isPresented: $showSatisfactionPrompt, onDismiss: handleSatisfactionSheetDismiss) {
+                SatisfactionPromptView(
+                    onYes: handleSatisfactionYes,
+                    onNo: handleSatisfactionNo,
+                    onMaybeLater: { method in
+                        handleSatisfactionNeutralDismiss(method: method)
+                    },
+                    onBackdropDismiss: {
+                        handleSatisfactionNeutralDismiss(method: "swipe")
+                    }
+                )
+            }
             
             // Price guide Tab
             TravelView(
@@ -861,17 +902,6 @@ struct HomeView: View {
                 "from_tab": oldValue == 0 ? "convert" : "price_guide"
             ])
             refreshWidgetNudgeVisibility()
-        }
-        .overlay {
-            if showSatisfactionPrompt {
-                SatisfactionPromptView(
-                    onYes: handleSatisfactionYes,
-                    onNo: handleSatisfactionNo,
-                    onMaybeLater: { handleSatisfactionNeutralDismiss(method: "maybe_later") },
-                    onBackdropDismiss: { handleSatisfactionNeutralDismiss(method: "backdrop") }
-                )
-                .transition(.opacity)
-            }
         }
     }
 }

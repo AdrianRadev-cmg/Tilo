@@ -2,7 +2,7 @@
 //  WidgetDiscoveryNudgeView.swift
 //  Tilo
 //
-//  Compact Liquid Glass banner that previews the live Home Screen widget.
+//  Liquid Glass Convert-tab card that stages the live Home Screen widget.
 //
 
 import SwiftUI
@@ -17,26 +17,38 @@ struct WidgetDiscoveryNudgeView: View {
     let onShowMeHow: () -> Void
     let onNotNow: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    @State private var widgetLanded = false
+    @State private var showMeHowHaptic = 0
+    @State private var notNowHaptic = 0
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            widgetPreview
-                .frame(maxWidth: .infinity, alignment: .center)
+        VStack(spacing: 0) {
+            homeScreenStage
+                .padding(.bottom, 16)
 
-            copyBlock
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    primaryButton
-                    secondaryButton
-                }
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.72))
+                .multilineTextAlignment(.center)
+                .padding(.top, 4)
 
-                VStack(spacing: 8) {
-                    primaryButton
-                    secondaryButton
-                }
-            }
+            primaryButton
+                .padding(.top, 16)
+
+            secondaryButton
+                .padding(.top, 4)
         }
-        .padding(14)
+        .padding(16)
+        .frame(maxWidth: .infinity)
         .background {
             ZStack {
                 Color.clear
@@ -48,37 +60,124 @@ struct WidgetDiscoveryNudgeView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+                .stroke(Color.white.opacity(strokeOpacity), lineWidth: 0.5)
                 .allowsHitTesting(false)
         }
         .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 4)
         .accessibilityElement(children: .contain)
-    }
-
-    private var copyBlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.72))
-                .fixedSize(horizontal: false, vertical: true)
+        .sensoryFeedback(.impact(weight: .light), trigger: showMeHowHaptic)
+        .sensoryFeedback(.selection, trigger: notNowHaptic)
+        .onAppear {
+            landWidget()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var widgetPreview: some View {
-        WidgetMiniaturePreview(
-            fromCode: fromCode,
-            fromFlag: fromFlag,
-            toCode: toCode,
-            toFlag: toFlag,
-            exchangeRate: exchangeRate
-        )
+    private var strokeOpacity: Double {
+        colorSchemeContrast == .increased ? 0.28 : 0.14
+    }
+
+    private var homeScreenStage: some View {
+        GeometryReader { geometry in
+            let stageWidth = geometry.size.width
+            let widgetWidth = min(268, max(0, stageWidth - 32))
+            let widgetHeight = widgetWidth * 155 / 329
+
+            ZStack {
+                stageWallpaper
+
+                ghostIconGrid
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+                dock
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+
+                WidgetMiniaturePreview(
+                    fromCode: fromCode,
+                    fromFlag: fromFlag,
+                    toCode: toCode,
+                    toFlag: toFlag,
+                    exchangeRate: exchangeRate
+                )
+                .frame(width: widgetWidth, height: widgetHeight)
+                .scaleEffect(reduceMotion || widgetLanded ? 1 : 0.96)
+                .offset(y: widgetVerticalOffset(widgetHeight: widgetHeight, stageHeight: geometry.size.height) + (reduceMotion || widgetLanded ? 0 : 6))
+                .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 164)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+        }
         .accessibilityHidden(true)
+    }
+
+    private var stageWallpaper: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.16, green: 0.07, blue: 0.36),
+                    Color(red: 0.07, green: 0.02, blue: 0.18)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            RadialGradient(
+                colors: [
+                    Color(red: 0.50, green: 0.24, blue: 0.88).opacity(0.22),
+                    Color.clear
+                ],
+                center: .top,
+                startRadius: 0,
+                endRadius: 180
+            )
+        }
+    }
+
+    private var ghostIconGrid: some View {
+        VStack(spacing: 10) {
+            ForEach(0..<2, id: \.self) { _ in
+                HStack(spacing: 0) {
+                    ForEach(0..<4, id: \.self) { index in
+                        ghostIcon(size: 30, cornerRadius: 7)
+                        if index < 3 {
+                            Spacer(minLength: 8)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var dock: some View {
+        HStack(spacing: 0) {
+            ForEach(0..<4, id: \.self) { index in
+                ghostIcon(size: 28, cornerRadius: 7)
+                if index < 3 {
+                    Spacer(minLength: 8)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity)
+        .frame(height: 44)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.white.opacity(0.07))
+        }
+    }
+
+    private func ghostIcon(size: CGFloat, cornerRadius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(Color.white.opacity(0.06))
+            .frame(width: size, height: size)
     }
 
     private var title: String {
@@ -91,30 +190,26 @@ struct WidgetDiscoveryNudgeView: View {
     private var message: String {
         switch state {
         case .freeDiscovery, .grandfathered, .proLocked, .proUnlocked:
-            return "Add a Tilo widget to see quick conversions at a glance."
+            return "Add the Tilo widget to check conversions at a glance."
         }
     }
 
     private var primaryButtonTitle: String {
         switch state {
-        case .freeDiscovery, .grandfathered, .proUnlocked:
-            return "Show me how"
-        case .proLocked:
+        case .freeDiscovery, .grandfathered, .proLocked, .proUnlocked:
             return "Show me how"
         }
     }
 
     private var primaryButton: some View {
-        Button(action: {
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
+        Button {
+            showMeHowHaptic += 1
             onShowMeHow()
-        }) {
+        } label: {
             Text(primaryButtonTitle)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 48)
                 .background {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(
@@ -130,7 +225,7 @@ struct WidgetDiscoveryNudgeView: View {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                        .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5)
                 }
         }
         .buttonStyle(TiloPressableButtonStyle())
@@ -139,21 +234,42 @@ struct WidgetDiscoveryNudgeView: View {
     }
 
     private var secondaryButton: some View {
-        Button(action: {
-            let generator = UIImpactFeedbackGenerator(style: .light)
-            generator.impactOccurred()
+        Button {
+            notNowHaptic += 1
             onNotNow()
-        }) {
+        } label: {
             Text("Not now")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.white.opacity(0.7))
-                .frame(minWidth: 44, minHeight: 44)
-                .padding(.horizontal, 8)
+                .foregroundStyle(.white.opacity(0.72))
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Not now")
         .accessibilityHint("Double tap to dismiss the widget suggestion")
+    }
+
+    /// Centres the tile, then nudges it down so it overlaps the dock by about 6pt when it fits.
+    private func widgetVerticalOffset(widgetHeight: CGFloat, stageHeight: CGFloat) -> CGFloat {
+        let dockTop = stageHeight - 8 - 44
+        let centredBottom = (stageHeight + widgetHeight) / 2
+        let targetBottom = dockTop + 6
+        let desired = targetBottom - centredBottom
+        let maxDown = (stageHeight - widgetHeight) / 2
+        return min(max(desired, 0), max(0, maxDown))
+    }
+
+    private func landWidget() {
+        if reduceMotion {
+            widgetLanded = true
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+                widgetLanded = true
+            }
+        }
     }
 }
 
@@ -172,26 +288,31 @@ private struct WidgetMiniaturePreview: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     flagBadge(fromFlag)
                     flagBadge(toFlag)
                 }
 
-                Text("\(fromCode) → \(toCode)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                HStack(spacing: 3) {
+                    Text(fromCode)
+                    Text("→")
+                        .foregroundStyle(.white.opacity(0.6))
+                    Text(toCode)
+                }
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
 
                 Text(WidgetPreviewContent.rateCaption(rate: exchangeRate))
-                    .font(.system(size: 10, weight: .regular))
+                    .font(.system(size: 9, weight: .regular))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
             }
-            .frame(width: 88, alignment: .leading)
+            .frame(width: 76, alignment: .leading)
 
             VStack(spacing: 2) {
                 ForEach(rows) { row in
@@ -216,30 +337,39 @@ private struct WidgetMiniaturePreview: View {
                     .padding(.horizontal, 6)
                     .background {
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(row.isAlternate ? Color.white.opacity(0.08) : Color.clear)
+                            .fill(row.isAlternate ? Color.white.opacity(0.05) : Color.clear)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
-        .frame(maxWidth: 268)
-        .frame(maxWidth: .infinity)
         .background {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
                 .fill(Self.widgetGradient)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.32),
+                            Color.white.opacity(0.04)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
         }
-        .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
+        .shadow(color: Color.black.opacity(0.30), radius: 10, x: 0, y: 5)
+        .dynamicTypeSize(.medium)
     }
 
     private func flagBadge(_ flag: String) -> some View {
         Text(flag)
-            .font(.system(size: 14))
-            .frame(width: 22, height: 22)
+            .font(.system(size: 15))
+            .frame(width: 24, height: 24)
             .background {
                 Circle()
                     .fill(Color.white.opacity(0.15))
@@ -273,12 +403,13 @@ enum WidgetPreviewContent {
     static func rows(fromCode: String, toCode: String, rate: Double) -> [WidgetPreviewRow] {
         let amounts = sourceAmounts(for: fromCode)
         let hasRate = rate > 0
+        let usesISOCode = symbol(for: fromCode) == symbol(for: toCode)
 
         return amounts.enumerated().map { index, amount in
             WidgetPreviewRow(
                 id: index,
-                fromText: formatAmount(amount, code: fromCode),
-                toText: hasRate ? formatAmount(amount * rate, code: toCode) : "—",
+                fromText: formatAmount(amount, code: fromCode, usesISOCode: usesISOCode),
+                toText: hasRate ? formatAmount(amount * rate, code: toCode, usesISOCode: usesISOCode) : "—",
                 isAlternate: index % 2 == 1
             )
         }
@@ -308,7 +439,7 @@ enum WidgetPreviewContent {
         return formatter.string(from: NSNumber(value: rate)) ?? String(format: "%.\(fractionDigits)f", rate)
     }
 
-    static func formatAmount(_ amount: Double, code: String) -> String {
+    static func formatAmount(_ amount: Double, code: String, usesISOCode: Bool = false) -> String {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "en_GB")
         formatter.numberStyle = .decimal
@@ -316,6 +447,9 @@ enum WidgetPreviewContent {
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = amount >= 1000 || amount == floor(amount) ? 0 : 2
         let digits = formatter.string(from: NSNumber(value: amount)) ?? "\(Int(amount))"
+        if usesISOCode {
+            return "\(code) \(digits)"
+        }
         return prefixed(symbol: symbol(for: code), amount: digits)
     }
 
@@ -362,14 +496,24 @@ enum WidgetPreviewContent {
 }
 
 #Preview("GBP to JPY") {
-    nudgePreview(rate: 198.42)
+    nudgePreview(from: "GBP", fromFlag: "🇬🇧", to: "JPY", toFlag: "🇯🇵", rate: 198.42)
+}
+
+#Preview("CAD to USD") {
+    nudgePreview(from: "CAD", fromFlag: "🇨🇦", to: "USD", toFlag: "🇺🇸", rate: 0.73)
 }
 
 #Preview("Rate loading") {
-    nudgePreview(rate: 0)
+    nudgePreview(from: "GBP", fromFlag: "🇬🇧", to: "JPY", toFlag: "🇯🇵", rate: 0)
 }
 
-private func nudgePreview(rate: Double) -> some View {
+private func nudgePreview(
+    from: String,
+    fromFlag: String,
+    to: String,
+    toFlag: String,
+    rate: Double
+) -> some View {
     ZStack {
         LinearGradient(
             gradient: Gradient(colors: [
@@ -383,10 +527,10 @@ private func nudgePreview(rate: Double) -> some View {
 
         WidgetDiscoveryNudgeView(
             state: .freeDiscovery,
-            fromCode: "GBP",
-            fromFlag: "🇬🇧",
-            toCode: "JPY",
-            toFlag: "🇯🇵",
+            fromCode: from,
+            fromFlag: fromFlag,
+            toCode: to,
+            toFlag: toFlag,
             exchangeRate: rate,
             onShowMeHow: {},
             onNotNow: {}

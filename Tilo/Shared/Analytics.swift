@@ -197,6 +197,8 @@ extension Analytics {
         
         // Review flow - Native iOS prompt (Note: Apple doesn't allow tracking user actions inside the native prompt)
         static let nativeReviewPromptShown = "native_review_prompt_shown"
+        static let reviewFallbackSheetShown = "review_fallback_sheet_shown"
+        static let reviewWriteReviewOpened = "review_write_review_opened"
         
         // Widget
         static let widgetDisplayed = "widget_displayed"
@@ -261,6 +263,17 @@ extension Analytics {
         track(Event.satisfactionPromptDismissed, with: [
             "dismiss_method": method
         ])
+    }
+
+    func trackReviewFallbackSheetShown(conversionCount: Int, sessionCount: Int) {
+        track(Event.reviewFallbackSheetShown, with: [
+            "conversion_count": conversionCount,
+            "session_count": sessionCount
+        ])
+    }
+
+    func trackReviewWriteReviewOpened() {
+        track(Event.reviewWriteReviewOpened)
     }
     
     func trackWidgetNudgeShown() {

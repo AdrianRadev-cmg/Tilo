@@ -64,7 +64,7 @@ struct ProLockedOverlay: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(red: 12/255, green: 6/255, blue: 28/255).opacity(0.72))
+                    .fill(PaywallPalette.offerFill.opacity(0.78))
             )
         }
         .buttonStyle(.plain)
@@ -87,7 +87,7 @@ struct ProBadge: View {
             .padding(.vertical, 3)
             .background {
                 Color.clear
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffect(.regular, in: .capsule)
             }
             .overlay(
                 Capsule()

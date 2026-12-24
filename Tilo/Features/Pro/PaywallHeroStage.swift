@@ -229,15 +229,20 @@ struct PaywallObsidianBanknote: View {
 
             embossedMark
 
-            LinearGradient(
-                colors: [.clear, Color.white.opacity(0.45), .clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(width: 18, height: 68)
-            .offset(x: (glintPhase - 0.5) * 54)
-            .clipShape(Circle().scale(0.98))
-            .allowsHitTesting(false)
+            Color.clear
+                .frame(width: 68, height: 68)
+                .overlay {
+                    LinearGradient(
+                        colors: [.clear, Color.white.opacity(0.45), .clear],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: 20, height: 84)
+                    .rotationEffect(.degrees(18))
+                    .offset(x: (glintPhase - 0.5) * 96)
+                }
+                .clipShape(Circle())
+                .allowsHitTesting(false)
         }
     }
 
@@ -316,8 +321,7 @@ struct PaywallPhoneShowcaseFrame<Content: View>: View {
                 )
 
             RoundedRectangle(cornerRadius: 36, style: .continuous)
-                .fill(Color.black)
-                .padding(6)
+                .fill(Color(hex: "#0D0D14"))
                 .overlay {
                     VStack(spacing: 0) {
                         statusBar
@@ -334,6 +338,8 @@ struct PaywallPhoneShowcaseFrame<Content: View>: View {
                         .frame(width: 68, height: 20)
                         .padding(.top, 12)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                .padding(6)
         }
         .frame(width: 232, height: 292)
         .mask(
@@ -412,7 +418,6 @@ struct PaywallConvertPreview: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(hex: "#0D0D14"))
     }
 }
 
@@ -456,7 +461,6 @@ struct PaywallChartPreview: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(hex: "#0D0D14"))
     }
 }
 
@@ -573,7 +577,6 @@ struct PaywallWidgetsPreview: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color(hex: "#0D0D14"))
     }
 
     private func widgetRow(_ from: String, _ to: String) -> some View {

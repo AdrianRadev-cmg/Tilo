@@ -46,10 +46,12 @@ struct TiloProPaywallView: View {
         }
         .accessibilityAddTraits(.isModal)
         .onAppear {
-            runEntrance()
             guard !didTrackShow else { return }
             didTrackShow = true
             Analytics.shared.trackPaywallShown(source: source, isPro: entitlements.isPro)
+        }
+        .task {
+            await runEntrance()
         }
         .onDisappear {
             if !didCompletePurchase {
@@ -94,6 +96,10 @@ struct TiloProPaywallView: View {
 
             pageDots
                 .padding(.top, 16)
+
+            if !scrolls {
+                Spacer(minLength: 8)
+            }
 
             Group {
                 if entitlements.isPro {
@@ -218,7 +224,9 @@ struct TiloProPaywallView: View {
         HStack(spacing: 8) {
             ForEach(0..<4, id: \.self) { index in
                 Button {
-                    selectedSlide = index
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)) {
+                        selectedSlide = index
+                    }
                 } label: {
                     Circle()
                         .fill(index == selectedSlide ? Color.white : Color.white.opacity(0.25))
@@ -328,7 +336,32 @@ struct TiloProPaywallView: View {
     }
 
     private var ctaDock: some View {
-        ZStack {
+        Button {
+            purchaseTapCount += 1
+            Task { await purchase() }
+        } label: {
+            ZStack {
+                Text("Unlock Tilo Pro — \(entitlements.displayPrice)")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(PaywallPalette.ink)
+                    .multilineTextAlignment(.center)
+                    .opacity(entitlements.isPurchasing ? 0 : 1)
+
+                if entitlements.isPurchasing {
+                    ProgressView()
+                        .tint(PaywallPalette.ink)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 56)
+            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 16 : 0)
+            .background(Capsule().fill(Color.white))
+            .overlay(
+                Capsule()
+                    .stroke(Color.white.opacity(0.6), lineWidth: 0.5)
+            )
+        }
+        .background {
             Capsule()
                 .fill(
                     LinearGradient(
@@ -347,42 +380,16 @@ struct TiloProPaywallView: View {
                 .offset(y: 2)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-
-            Button {
-                purchaseTapCount += 1
-                Task { await purchase() }
-            } label: {
-                ZStack {
-                    Text("Unlock Tilo Pro — \(entitlements.displayPrice)")
-                        .font(.body.weight(.semibold))
-                        .foregroundColor(PaywallPalette.ink)
-                        .multilineTextAlignment(.center)
-                        .opacity(entitlements.isPurchasing ? 0 : 1)
-
-                    if entitlements.isPurchasing {
-                        ProgressView()
-                            .tint(PaywallPalette.ink)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 56)
-                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 16 : 0)
-                .background(Capsule().fill(Color.white))
-                .overlay(
-                    Capsule()
-                        .stroke(Color.white.opacity(0.6), lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(
-                PaywallWhiteCTAStyle(
-                    isEnabled: !(entitlements.isPurchasing || entitlements.isRestoring),
-                    reduceMotion: reduceMotion
-                )
-            )
-            .disabled(entitlements.isPurchasing || entitlements.isRestoring)
-            .accessibilityLabel("Unlock Tilo Pro, \(entitlements.displayPrice)")
-            .accessibilityHint("Double tap to buy Tilo Pro with a one-time payment")
         }
+        .buttonStyle(
+            PaywallWhiteCTAStyle(
+                isEnabled: !(entitlements.isPurchasing || entitlements.isRestoring),
+                reduceMotion: reduceMotion
+            )
+        )
+        .disabled(entitlements.isPurchasing || entitlements.isRestoring)
+        .accessibilityLabel("Unlock Tilo Pro, \(entitlements.displayPrice)")
+        .accessibilityHint("Double tap to buy Tilo Pro with a one-time payment")
         .opacity(ctaVisible ? 1 : 0)
     }
 
@@ -446,6 +453,7 @@ struct TiloProPaywallView: View {
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.50))
                 .frame(minHeight: 44)
+                .contentShape(Rectangle())
             Text("·")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.50))
@@ -454,6 +462,7 @@ struct TiloProPaywallView: View {
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.50))
                 .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -476,7 +485,7 @@ struct TiloProPaywallView: View {
         }
     }
 
-    private func runEntrance() {
+    private func runEntrance() async {
         if reduceMotion {
             heroVisible = true
             copyVisible = true
@@ -487,15 +496,13 @@ struct TiloProPaywallView: View {
         withAnimation(.spring(duration: 0.42, bounce: 0)) {
             heroVisible = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
-            withAnimation(.spring(duration: 0.42, bounce: 0)) {
-                copyVisible = true
-            }
+        try? await Task.sleep(for: .milliseconds(90))
+        withAnimation(.spring(duration: 0.42, bounce: 0)) {
+            copyVisible = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            withAnimation(.spring(duration: 0.42, bounce: 0)) {
-                ctaVisible = true
-            }
+        try? await Task.sleep(for: .milliseconds(90))
+        withAnimation(.spring(duration: 0.42, bounce: 0)) {
+            ctaVisible = true
         }
     }
 

@@ -137,6 +137,11 @@ struct LocaleCurrencyDefaults {
 
 struct HomeView: View {
     @State private var selectedTab = 0
+    @State private var converterMode: ConverterMode = .pair
+    @State private var multiModel = MultiCurrencyModel()
+    @State private var showMultiSelector = false
+    @State private var replacingCurrencyCode: String?
+    @State private var entitlements = ProEntitlementManager.shared
     
     // Use locale-based defaults for first-time users
     @State private var fromCurrencyName = UserDefaults.standard.string(forKey: "fromCurrencyName") ?? LocaleCurrencyDefaults.getHomeCurrency().name
@@ -326,9 +331,8 @@ struct HomeView: View {
     private func tabName(_ tab: Int) -> String {
         switch tab {
         case 0: return "convert"
-        case 1: return "compare"
-        case 2: return "price_guide"
-        case 3: return "settings"
+        case 1: return "price_guide"
+        case 2: return "settings"
         default: return "unknown"
         }
     }
@@ -490,6 +494,48 @@ struct HomeView: View {
         return didConvert
     }
     
+    private func handleAddCurrency() {
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        replacingCurrencyCode = nil
+        if multiModel.beginAddCurrency(isPro: entitlements.isPro) {
+            showMultiSelector = true
+        }
+    }
+
+    private func syncPairFromMulti() {
+        if multiModel.activeCode == fromCurrencyCode {
+            fromAmount = multiModel.activeAmount
+            toAmount = multiModel.converted[toCurrencyCode] ?? toAmount
+        } else if multiModel.activeCode == toCurrencyCode {
+            toAmount = multiModel.activeAmount
+            fromAmount = multiModel.converted[fromCurrencyCode] ?? fromAmount
+        } else {
+            fromCurrencyCode = multiModel.activeCode
+            fromAmount = multiModel.activeAmount
+            if let currency = MultiCurrencyModel.currency(for: multiModel.activeCode) {
+                fromCurrencyName = currency.name
+                fromFlagEmoji = currency.flag
+            }
+            toAmount = multiModel.converted[toCurrencyCode] ?? toAmount
+        }
+
+        let basket = multiModel.currencies.map(\.code)
+        if !basket.contains(fromCurrencyCode), let active = MultiCurrencyModel.currency(for: multiModel.activeCode) {
+            fromCurrencyCode = active.code
+            fromCurrencyName = active.name
+            fromFlagEmoji = active.flag
+        }
+        if !basket.contains(toCurrencyCode),
+           let replacementCode = basket.first(where: { $0 != fromCurrencyCode }),
+           let replacement = MultiCurrencyModel.currency(for: replacementCode) {
+            toCurrencyCode = replacement.code
+            toCurrencyName = replacement.name
+            toFlagEmoji = replacement.flag
+        }
+        saveCurrencyState()
+    }
+
     private func formatAmount(_ amount: Double) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -621,8 +667,19 @@ struct HomeView: View {
                             .padding(.top, min(40, geometry.size.height * 0.05))
                             .padding(.bottom, 12)
                         }
+
+                        ConverterModeBar(
+                            mode: $converterMode,
+                            isPro: entitlements.isPro,
+                            canAddCurrency: !entitlements.isPro || multiModel.currencies.count < MultiCurrencyModel.maxCurrencies,
+                            onAddCurrency: handleAddCurrency
+                        )
+                        .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                        .padding(.top, 12)
+                        .padding(.bottom, 16)
                         
                         // Purple section with currency cards
+                        if converterMode == .pair {
                         ZStack {
                             VStack(alignment: .leading, spacing: 12) {
                                 CurrencyCard(
@@ -734,8 +791,25 @@ struct HomeView: View {
                                 SwapButton(action: swapCurrencies)
                         }
                         .padding(.top, networkMonitor.isConnected ? min(40, geometry.size.height * 0.05) : 0)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
+                        } else {
+                            MultiCurrencyTrayView(
+                                model: multiModel,
+                                isPro: entitlements.isPro,
+                                baseCode: fromCurrencyCode,
+                                targetCode: toCurrencyCode,
+                                onEdited: syncPairFromMulti,
+                                onRequestAdd: handleAddCurrency,
+                                onChangeCurrency: { code in
+                                    replacingCurrencyCode = code
+                                    showMultiSelector = true
+                                }
+                            )
+                            .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
+                        }
                         
-                        if showWidgetNudge {
+                        if showWidgetNudge && converterMode == .pair {
                             WidgetDiscoveryNudgeView(
                                 state: WidgetNudgeStore.currentState,
                                 onShowMeHow: handleWidgetNudgeShowMeHow,
@@ -775,12 +849,20 @@ struct HomeView: View {
                             
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 12) {
-                                    ForEach(getChipAmounts(for: fromCurrencyCode), id: \.self) { amount in
+                                    ForEach(getChipAmounts(for: converterMode == .multi ? multiModel.activeCode : fromCurrencyCode), id: \.self) { amount in
                                     QuickAmountChip(
-                                            symbol: getCurrencySymbol(for: fromCurrencyCode),
+                                            symbol: getCurrencySymbol(for: converterMode == .multi ? multiModel.activeCode : fromCurrencyCode),
                                         amount: amount,
                                         selectedAmount: .constant(0),
                                             onSelect: { selectedAmount in
+                                                if converterMode == .multi {
+                                                    Analytics.shared.track(Analytics.Event.quickChipTapped, with: [
+                                                        "amount": selectedAmount,
+                                                        "currency": multiModel.activeCode
+                                                    ])
+                                                    multiModel.setActiveAmount(selectedAmount)
+                                                    syncPairFromMulti()
+                                                } else {
                                                 // Track quick chip tap
                                                 Analytics.shared.track(Analytics.Event.quickChipTapped, with: [
                                                     "amount": selectedAmount,
@@ -795,6 +877,7 @@ struct HomeView: View {
                                                     let didConvert = await updateConversion()
                                                     recordUserConversionIfNeeded(didConvert)
                                                 }
+                                                }
                                             }
                                         )
                                     }
@@ -806,6 +889,7 @@ struct HomeView: View {
                         .padding(.top, 32)
                         
                         // Rate history section
+                        if converterMode == .pair {
                         VStack(alignment: .leading, spacing: 20) {
                             Text("Rate history")
                                 .font(.title2)
@@ -818,6 +902,10 @@ struct HomeView: View {
                         .padding(.top, 32)
                         .padding(.horizontal, max(16, geometry.size.width * 0.04))
                         .padding(.bottom, min(40, geometry.size.height * 0.05))
+                        } else {
+                            Color.clear
+                                .frame(height: min(40, geometry.size.height * 0.05))
+                        }
                     }
                     }
                     .simultaneousGesture(
@@ -847,13 +935,31 @@ struct HomeView: View {
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
-            
-            MultiCurrencyView()
-                .tabItem {
-                    Image(systemName: "square.stack.3d.up.fill")
-                    Text("Compare")
+            .sheet(isPresented: $showMultiSelector) {
+                CurrencySelector { currency in
+                    if let replacingCurrencyCode {
+                        multiModel.replace(code: replacingCurrencyCode, with: currency, isPro: entitlements.isPro)
+                    } else {
+                        multiModel.add(currency, isPro: entitlements.isPro)
+                    }
+                    self.replacingCurrencyCode = nil
+                    showMultiSelector = false
+                    syncPairFromMulti()
+                    Task { await multiModel.refreshRates() }
                 }
-                .tag(1)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+            }
+            .onChange(of: converterMode) { _, newMode in
+                guard newMode == .multi else { return }
+                multiModel.syncFromPair(
+                    baseCode: fromCurrencyCode,
+                    targetCode: toCurrencyCode,
+                    amount: fromAmount,
+                    isPro: entitlements.isPro
+                )
+                Task { await multiModel.refreshRates() }
+            }
             
             // Price guide Tab
             TravelView(
@@ -868,14 +974,14 @@ struct HomeView: View {
                 Image(systemName: "tablecells.fill")
                 Text("Price guide")
                 }
-                .tag(2)
+                .tag(1)
             
             SettingsView()
                 .tabItem {
                     Image(systemName: "gearshape.fill")
                     Text("Settings")
                 }
-                .tag(3)
+                .tag(2)
         }
         .tint(Color("primary100"))
         .onChange(of: selectedTab) { oldValue, newValue in

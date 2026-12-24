@@ -26,6 +26,7 @@ struct SettingsView: View {
     @State private var landingMode = LandingModeManager.shared
     @State private var showPassport = false
     @State private var showLandingMode = false
+    @State private var showQuickLaunchGuide = false
     @Environment(\.openURL) private var openURL
     @Environment(\.requestReview) private var requestReview
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -61,6 +62,10 @@ struct SettingsView: View {
                             pairLabel: landingMode.activePairLabel
                         ) {
                             showLandingMode = true
+                        }
+
+                        QuickLaunchEntryCard {
+                            showQuickLaunchGuide = true
                         }
 
                         AppIconPickerView()
@@ -106,6 +111,12 @@ struct SettingsView: View {
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .accessibilityAddTraits(.isModal)
+        }
+        .sheet(isPresented: $showQuickLaunchGuide) {
+            QuickLaunchGuideSheet(onClose: { showQuickLaunchGuide = false })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .accessibilityAddTraits(.isModal)
         }
         .transaction { transaction in
             if reduceMotion {

@@ -171,6 +171,7 @@ struct HomeView: View {
     @State private var passport = CurrencyPassportStore.shared
     @State private var cardFeeSettings = CardFeeSettings.shared
     @State private var landingMode = LandingModeManager.shared
+    @State private var navigation = AppNavigationRouter.shared
     @State private var showLandingMode = false
     @State private var stampToastCode: String?
     @State private var stampToastGeneration = 0
@@ -221,8 +222,9 @@ struct HomeView: View {
         
         SharedCurrencyDataManager.shared.currentCurrencyPair = currencyPair
         
-        // Reload widget timeline
+        // Reload widget timelines
         WidgetCenter.shared.reloadTimelines(ofKind: "TiloWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "TiloStandByWidget")
 
         refreshLandingModeIfNeeded()
     }
@@ -1124,6 +1126,7 @@ struct HomeView: View {
                 checkForReviewPrompt()
                 refreshWidgetNudgeVisibility()
                 landingMode.handleAppBecameActive()
+                applyPendingNavigation()
             }
             .sheet(isPresented: $showWidgetGuide) {
                 WidgetGuideView()
@@ -1278,6 +1281,40 @@ struct HomeView: View {
             if newValue != nil {
                 applyPassportConvertRequest()
             }
+        }
+        .onChange(of: navigation.generation) { _, _ in
+            applyPendingNavigation()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tiloDeepLink)) { _ in
+            applyPendingNavigation()
+        }
+    }
+
+    /// Opens Convert, the price scanner, or Landing Mode from Shortcuts, controls, and deep links.
+    private func applyPendingNavigation() {
+        guard let link = navigation.consume() else { return }
+
+        switch link {
+        case .convert, .widgetTap:
+            selectedTab = 0
+        case .scan:
+            selectedTab = 0
+            presentAfterTabSwitch {
+                showCameraScanner = true
+            }
+        case .landing:
+            selectedTab = 0
+            presentAfterTabSwitch {
+                showLandingMode = true
+            }
+        case .pro:
+            PaywallPresenter.shared.present(source: "widget")
+        }
+    }
+
+    private func presentAfterTabSwitch(_ present: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            present()
         }
     }
 

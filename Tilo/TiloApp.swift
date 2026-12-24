@@ -52,33 +52,21 @@ struct AppContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var entitlements = ProEntitlementManager.shared
     @State private var paywall = PaywallPresenter.shared
+    @State private var navigation = AppNavigationRouter.shared
     @State private var didTrackAppOpened = false
     
     var body: some View {
             HomeView()
                 .preferredColorScheme(.dark)
             .onOpenURL { url in
-                // Landing Mode Live Activity tap — Convert is already the root tab.
-                if url.scheme == "tilo" && url.host == "convert" {
-                    return
-                }
-                // Handle widget tap
-                if url.scheme == "tilo" && url.host == "widget-tap" {
-                    Analytics.shared.track(Analytics.Event.widgetTapped, with: [
-                        "source": "home_screen_widget"
-                    ])
-                    if !entitlements.isPro {
-                        paywall.present(source: "widget")
-                    }
-                } else if url.scheme == "tilo" && url.host == "pro" {
-                    paywall.present(source: "widget")
-                }
+                handleOpenURL(url)
             }
             .onChange(of: scenePhase) { oldPhase, newPhase in
                 if newPhase == .active {
                     // Flush widget events written while the app was backgrounded
                     Analytics.shared.flushPendingWidgetEvents()
                     LandingModeManager.shared.handleAppBecameActive()
+                    navigation.ingestPendingRouteIfNeeded()
                 }
                 if newPhase == .background {
                     // Track session end when app goes to background
@@ -89,6 +77,7 @@ struct AppContentView: View {
                 Analytics.shared.flushPendingWidgetEvents()
             }
             .task {
+                navigation.ingestPendingRouteIfNeeded()
                 await entitlements.bootstrap()
                 guard !didTrackAppOpened else { return }
                 didTrackAppOpened = true
@@ -107,5 +96,25 @@ struct AppContentView: View {
                     .presentationDragIndicator(.visible)
                     .accessibilityAddTraits(.isModal)
             }
+    }
+
+    private func handleOpenURL(_ url: URL) {
+        guard let link = TiloDeepLink.parse(url) else { return }
+
+        switch link {
+        case .convert, .scan, .landing:
+            navigation.open(link)
+        case .widgetTap:
+            Analytics.shared.track(Analytics.Event.widgetTapped, with: [
+                "source": "home_screen_widget"
+            ])
+            if !entitlements.isPro {
+                paywall.present(source: "widget")
+            } else {
+                navigation.open(.convert)
+            }
+        case .pro:
+            paywall.present(source: "widget")
+        }
     }
 }

@@ -13,5 +13,10 @@ struct TiloWidgetBundle: WidgetBundle {
     var body: some Widget {
         TiloWidget()
         TiloLiveActivity()
+        TiloStandByWidget()
+        if #available(iOS 18.0, *) {
+            QuickScanControlWidget()
+            QuickConvertControlWidget()
+        }
     }
 }

@@ -102,19 +102,23 @@ struct AppContentView: View {
         guard let link = TiloDeepLink.parse(url) else { return }
 
         switch link {
-        case .convert, .scan, .landing:
+        case .convert:
+            // Keep PR 8 Live Activity behaviour: Convert tab + dismiss Landing Mode.
+            LandingModeManager.shared.requestConvertFromLiveActivity()
+            navigation.open(.convert)
+        case .scan, .landing, .markup:
             navigation.open(link)
         case .widgetTap:
             Analytics.shared.track(Analytics.Event.widgetTapped, with: [
                 "source": "home_screen_widget"
             ])
             if !entitlements.isPro {
-                paywall.present(source: "widget")
+                navigation.open(.pro)
             } else {
                 navigation.open(.convert)
             }
         case .pro:
-            paywall.present(source: "widget")
+            navigation.open(.pro)
         }
     }
 }

@@ -113,10 +113,18 @@ struct SettingsView: View {
             .accessibilityAddTraits(.isModal)
         }
         .sheet(isPresented: $showQuickLaunchGuide) {
-            QuickLaunchGuideSheet(onClose: { showQuickLaunchGuide = false })
+            QuickLaunchGuideSheet()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .accessibilityAddTraits(.isModal)
+        }
+        .onChange(of: landingMode.convertDeepLinkTick) { _, _ in
+            showLandingMode = false
+        }
+        .onChange(of: AppNavigationRouter.shared.generation) { _, _ in
+            showPassport = false
+            showLandingMode = false
+            showQuickLaunchGuide = false
         }
         .transaction { transaction in
             if reduceMotion {
@@ -212,7 +220,6 @@ struct SettingsView: View {
         }
         .padding(18)
         .background(glassCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var earlyAdopterCard: some View {
@@ -242,7 +249,6 @@ struct SettingsView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(glassCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     fileprivate var glassCardBackground: some View {
@@ -295,8 +301,8 @@ struct CurrencyPassportEntryCard: View {
 
     /// Matches Settings `glassCardBackground`. No outer clipShape, so the drop shadow is never sliced.
     private var entryGlassBackground: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .glassEffect(in: .rect(cornerRadius: 16))
+        Color.clear
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
             .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
     }
 }

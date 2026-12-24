@@ -117,6 +117,37 @@ enum MarkupShieldCalculator {
         return midMarketAmount * (1 + fee / 100)
     }
 
+    /// Applies the card fee to a Convert result.
+    /// `local → home` increases the home-currency cost; `home → local` reduces
+    /// the local amount received.
+    static func applyConverterFee(
+        midMarketConverted: Double,
+        feePercent: Double,
+        destinationIsHome: Bool
+    ) -> Double {
+        guard feePercent > 0 else { return midMarketConverted }
+        if destinationIsHome {
+            return feeAdjustedSourceAmount(midMarketAmount: midMarketConverted, feePercent: feePercent)
+        }
+        return feeAdjustedDestinationAmount(midMarketAmount: midMarketConverted, feePercent: feePercent)
+    }
+
+    /// Recovers the mid-market amount from a fee-adjusted Convert field.
+    static func midMarketAmountBeforeFee(
+        displayed: Double,
+        feePercent: Double,
+        displayedIsHomeCost: Bool
+    ) -> Double {
+        guard displayed.isFinite else { return 0 }
+        guard feePercent > 0 else { return displayed }
+        let multiplier = 1 + clampFeePercent(feePercent) / 100
+        guard multiplier > 0 else { return displayed }
+        if displayedIsHomeCost {
+            return displayed / multiplier
+        }
+        return displayed * multiplier
+    }
+
     static func evaluate(
         localAmount: Double,
         midMarketRate: Double,

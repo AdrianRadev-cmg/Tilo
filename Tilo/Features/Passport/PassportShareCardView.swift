@@ -152,7 +152,7 @@ struct PassportShareCardView: View {
                 .fill(Color.white.opacity(0.18))
                 .frame(height: 0.5)
 
-            Text("\(currencyCount) CURRENCIES · \(regionCount) REGIONS")
+            Text("\(currencyCount) \(currencyCount == 1 ? "CURRENCY" : "CURRENCIES") · \(regionCount) \(regionCount == 1 ? "REGION" : "REGIONS")")
                 .font(.system(size: 11, weight: .semibold))
                 .tracking(1.1)
                 .foregroundColor(.white.opacity(0.7))

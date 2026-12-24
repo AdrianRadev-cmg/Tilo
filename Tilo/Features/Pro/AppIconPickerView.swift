@@ -66,7 +66,6 @@ struct AppIconPickerView: View {
         }
         .padding(16)
         .background(glassCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
         .onAppear {
             selected = AppIconOption.current
         }

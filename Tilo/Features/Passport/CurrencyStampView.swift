@@ -55,13 +55,14 @@ struct CurrencyStampView: View {
         return appearance.tiltDegrees
     }
 
+    private var scale: CGFloat { width / 136 }
+
     var body: some View {
         ZStack {
             silhouette
-                .rotationEffect(.degrees(tilt))
-
             stampContents
         }
+        .rotationEffect(.degrees(tilt))
         .frame(width: width, height: height)
         .scaleEffect(unlockScale)
         .opacity(unlockOpacity)
@@ -115,31 +116,33 @@ struct CurrencyStampView: View {
 
     private var stampContents: some View {
         let contentInk = presentation == .ghost ? Color.white.opacity(0.18) : ink.opacity(0.92)
-        return VStack(spacing: 4) {
+        let flankWidth = 18 * scale
+        return VStack(spacing: 4 * scale) {
             Text(currencyCode)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .tracking(1.1)
+                .font(.system(size: 13 * scale, weight: .bold, design: .rounded))
+                .tracking(1.1 * scale)
                 .foregroundColor(contentInk)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 6 * scale) {
                 Text(resolvedRegion)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9 * scale, weight: .semibold))
                     .foregroundColor(contentInk)
-                    .frame(width: 18, alignment: .leading)
+                    .frame(width: flankWidth, alignment: .leading)
 
                 Text(resolvedSymbol)
-                    .font(.system(size: 28, weight: .light))
+                    .font(.system(size: 28 * scale, weight: .light))
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
                     .foregroundColor(contentInk)
                     .frame(maxWidth: .infinity)
 
                 TiloMicroMark(color: contentInk)
-                    .frame(width: 9, height: 9)
+                    .frame(width: 9 * scale, height: 9 * scale)
+                    .frame(width: flankWidth, alignment: .trailing)
             }
-            .padding(.horizontal, appearance.silhouette == .circleSeal ? 16 : 12)
+            .padding(.horizontal, (appearance.silhouette == .circleSeal ? 16 : 12) * scale)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 10 * scale)
     }
 
     private func playUnlockIfNeeded() {
@@ -304,18 +307,32 @@ struct CurrencyPassportMiniSeals: View {
 
     private func miniSeal(code: String, offset: CGFloat) -> some View {
         let appearance = CurrencyStampHash.appearance(for: code)
+        let fill = Color(red: 0.13, green: 0.05, blue: 0.26)
+        let stroke = appearance.inkColor.opacity(0.85)
         return Group {
             switch appearance.silhouette {
             case .stadiumOval:
-                Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1)
+                Capsule()
+                    .fill(fill)
+                    .overlay(Capsule().stroke(stroke, lineWidth: 1))
             case .roundedRect:
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .stroke(Color.white.opacity(0.55), lineWidth: 1)
+                    .fill(fill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(stroke, lineWidth: 1)
+                    )
             case .circleSeal:
-                Circle().stroke(Color.white.opacity(0.55), lineWidth: 1)
+                Circle()
+                    .fill(fill)
+                    .overlay(Circle().stroke(stroke, lineWidth: 1))
             case .roundedHexagon:
                 RoundedHexagon(cornerRadius: 2)
-                    .stroke(Color.white.opacity(0.55), lineWidth: 1)
+                    .fill(fill)
+                    .overlay(
+                        RoundedHexagon(cornerRadius: 2)
+                            .stroke(stroke, lineWidth: 1)
+                    )
             }
         }
         .frame(width: 22, height: 16)
@@ -342,7 +359,7 @@ struct RoundedHexagon: Shape {
         let ry = rect.height / 2
         // Flat-top hexagon, slightly wider than tall.
         return (0..<6).map { index in
-            let angle = (CGFloat(index) * .pi / 3) - (.pi / 6)
+            let angle = CGFloat(index) * .pi / 3
             return CGPoint(x: cx + rx * cos(angle), y: cy + ry * sin(angle))
         }
     }

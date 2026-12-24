@@ -137,6 +137,42 @@ final class QuickLaunchIntentsTests: XCTestCase {
         )
     }
 
+    func testSubOneRateFormattingUsesFourDecimalPlaces() {
+        XCTAssertEqual(TiloQuickConvert.formatRate(0.00642), "0.00642")
+        XCTAssertEqual(TiloQuickConvert.formatRate(0.79), "0.7900")
+        XCTAssertEqual(TiloQuickConvert.formatRate(1.173), "1.173")
+        XCTAssertEqual(TiloQuickConvert.formatRate(192.31), "192.31")
+    }
+
+    func testCollidingDollarSymbolsFallBackToISOCodes() {
+        let dialog = TiloQuickConvert.dialog(
+            amount: 100,
+            fromCode: "CAD",
+            converted: 73.12,
+            toCode: "USD"
+        )
+        XCTAssertEqual(dialog, "100.00 CAD is 73.12 USD")
+    }
+
+    func testAEDUsesDirhamSymbol() {
+        XCTAssertEqual(TiloQuickConvert.currencySymbol(for: "AED"), "د.إ")
+    }
+
+    func testPendingRouteStoreAndConsume() {
+        TiloPendingRoute.store(.scan)
+        XCTAssertEqual(TiloPendingRoute.consume(), .scan)
+        XCTAssertNil(TiloPendingRoute.consume())
+
+        TiloPendingRoute.store(.landing)
+        XCTAssertEqual(UserDefaults.shared.string(forKey: TiloDeepLink.pendingRouteKey), "landing")
+        XCTAssertEqual(TiloPendingRoute.consume(), .landing)
+        XCTAssertNil(UserDefaults.shared.string(forKey: TiloDeepLink.pendingRouteKey))
+    }
+
+    func testParseMarkupDeepLink() {
+        XCTAssertEqual(TiloDeepLink.parse(URL(string: "tilo://markup")!), .markup)
+    }
+
     func testMissingRatesReturnNil() {
         XCTAssertNil(
             TiloQuickConvert.perform(

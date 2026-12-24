@@ -246,14 +246,38 @@ struct HomeView: View {
 
     private func applyDetectedLandingCurrency(_ code: String) {
         guard let currency = Currency.mockData.first(where: { $0.code == code }) else { return }
-        toCurrencyCode = currency.code
-        toCurrencyName = currency.name
-        toFlagEmoji = currency.flag
         selectedTab = 0
+        showLandingMode = false
+
+        if code == toCurrencyCode {
+            return
+        }
+
+        if code == fromCurrencyCode {
+            let previousToCode = toCurrencyCode
+            let previousToName = toCurrencyName
+            let previousToFlag = toFlagEmoji
+            toCurrencyCode = fromCurrencyCode
+            toCurrencyName = fromCurrencyName
+            toFlagEmoji = fromFlagEmoji
+            fromCurrencyCode = previousToCode
+            fromCurrencyName = previousToName
+            fromFlagEmoji = previousToFlag
+        } else {
+            toCurrencyCode = currency.code
+            toCurrencyName = currency.name
+            toFlagEmoji = currency.flag
+        }
+
         saveCurrencyState()
         Task {
             await updateConversion()
         }
+    }
+
+    private func handleConvertDeepLink() {
+        selectedTab = 0
+        showLandingMode = false
     }
     
     // MARK: - App Store Review Prompt
@@ -414,7 +438,6 @@ struct HomeView: View {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         presentStampToast(code: unlock.currencyCode)
-        passport.consumeLatestUnlock()
     }
 
     private func presentStampToast(code: String) {
@@ -433,6 +456,11 @@ struct HomeView: View {
     private func applyPassportConvertRequest() {
         guard let code = passport.consumeConvertRequest() else { return }
         guard let currency = Currency.mockData.first(where: { $0.code == code }) else { return }
+        if fromCurrencyCode == currency.code {
+            fromCurrencyCode = toCurrencyCode
+            fromCurrencyName = toCurrencyName
+            fromFlagEmoji = toFlagEmoji
+        }
         toCurrencyCode = currency.code
         toCurrencyName = currency.name
         toFlagEmoji = currency.flag
@@ -518,7 +546,7 @@ struct HomeView: View {
             
             // Convert amount from top card to bottom card
             if let converted = await exchangeService.convert(amount: fromAmount, from: fromCurrencyCode, to: toCurrencyCode) {
-                toAmount = feeAdjustedDestinationAmount(converted)
+                toAmount = feeAdjustedConvertedAmount(converted, destinationCode: toCurrencyCode)
                 didConvert = true
                 
                 if trackAnalytics {
@@ -561,7 +589,11 @@ struct HomeView: View {
             rateLastFetched = Date() // Track when rate was actually fetched
             
             // Convert amount from bottom card to top card (reverse)
-            if let converted = await exchangeService.convert(amount: midMarketLocalAmount(fromDisplayed: toAmount), from: toCurrencyCode, to: fromCurrencyCode) {
+            if let converted = await exchangeService.convert(
+                amount: midMarketAmount(fromDisplayed: toAmount, displayedCode: toCurrencyCode),
+                from: toCurrencyCode,
+                to: fromCurrencyCode
+            ) {
                 fromAmount = converted
                 didConvert = true
             }
@@ -718,13 +750,8 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect()
-                .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
                 .contentShape(Circle())
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Scan a price")
@@ -739,17 +766,20 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect()
-                .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
                 .contentShape(Circle())
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Pocket notes")
         .accessibilityHint("Double tap to view banknotes for the current currency")
+    }
+
+    private var headerGlassCircle: some View {
+        Color.clear
+            .glassEffect(
+                .regular.tint(Color.white.opacity(0.12)),
+                in: .circle
+            )
     }
 
     private var markupShieldButton: some View {
@@ -761,13 +791,7 @@ struct HomeView: View {
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
-                .background(
-                    Color.clear
-                        .glassEffect(
-                            .regular.tint(Color.white.opacity(0.12)),
-                            in: .circle
-                        )
-                )
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Markup Shield")
@@ -815,22 +839,27 @@ struct HomeView: View {
         if fromCurrencyCode != localeHome && toCurrencyCode == localeHome {
             return fromAmount
         }
-        return midMarketLocalAmount(fromDisplayed: toAmount)
+        return midMarketAmount(fromDisplayed: toAmount, displayedCode: toCurrencyCode)
     }
 
-    private func feeAdjustedDestinationAmount(_ midMarketAmount: Double) -> Double {
-        guard cardFeeSettings.appliesFeeToMainConverter else { return midMarketAmount }
-        return MarkupShieldCalculator.feeAdjustedDestinationAmount(
-            midMarketAmount: midMarketAmount,
-            feePercent: cardFeeSettings.feePercent
+    private var converterFeePercent: Double {
+        cardFeeSettings.appliesFeeToMainConverter ? cardFeeSettings.feePercent : 0
+    }
+
+    private func feeAdjustedConvertedAmount(_ midMarketAmount: Double, destinationCode: String) -> Double {
+        MarkupShieldCalculator.applyConverterFee(
+            midMarketConverted: midMarketAmount,
+            feePercent: converterFeePercent,
+            destinationIsHome: destinationCode == LocaleCurrencyDefaults.getHomeCurrency().code
         )
     }
 
-    private func midMarketLocalAmount(fromDisplayed displayed: Double) -> Double {
-        guard cardFeeSettings.appliesFeeToMainConverter else { return displayed }
-        let multiplier = cardFeeSettings.converterFeeMultiplier
-        guard multiplier > 0 else { return displayed }
-        return displayed * multiplier
+    private func midMarketAmount(fromDisplayed displayed: Double, displayedCode: String) -> Double {
+        MarkupShieldCalculator.midMarketAmountBeforeFee(
+            displayed: displayed,
+            feePercent: converterFeePercent,
+            displayedIsHomeCost: displayedCode == LocaleCurrencyDefaults.getHomeCurrency().code
+        )
     }
 
     private func refreshConversionForFeeChange() {
@@ -861,15 +890,33 @@ struct HomeView: View {
                 GeometryReader { geometry in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        // Offline indicator - only shown when disconnected
-                        if !networkMonitor.isConnected {
-                            HStack {
-                                OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
-                                Spacer()
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                if !networkMonitor.isConnected {
+                                    OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
+                                }
+                                if cardFeeSettings.appliesFeeToMainConverter {
+                                    cardFeePill
+                                }
                             }
-                            .padding(.horizontal, max(16, geometry.size.width * 0.04))
-                            .padding(.top, min(40, geometry.size.height * 0.05))
-                            .padding(.bottom, 12)
+                            Spacer(minLength: 8)
+                            GlassEffectContainer(spacing: 8) {
+                                HStack(spacing: 8) {
+                                    markupShieldButton
+                                    banknoteButton
+                                    cameraScannerButton
+                                }
+                            }
+                        }
+                        .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                        .padding(.top, 8)
+                        .padding(.bottom, 12)
+
+                        if landingMode.isActive {
+                            landingModeLivePill
+                                .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                                .padding(.bottom, 12)
+                                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                         }
                         
                         // Purple section with currency cards
@@ -983,7 +1030,6 @@ struct HomeView: View {
                             // SwapButton centered and always on top
                                 SwapButton(action: swapCurrencies)
                         }
-                        .padding(.top, networkMonitor.isConnected ? min(64, max(56, geometry.size.height * 0.07)) : 8)
                         
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
@@ -1079,40 +1125,16 @@ struct HomeView: View {
                 }
                 .ignoresSafeArea(.keyboard) // Prevent layout jump when keyboard opens/closes
             }
-            .overlay(alignment: .topTrailing) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        markupShieldButton
-                        banknoteButton
-                        cameraScannerButton
-                    }
-                }
-                .padding(.top, 8)
-                .padding(.trailing, 16)
-            }
-            .overlay(alignment: .topLeading) {
-                if cardFeeSettings.appliesFeeToMainConverter {
-                    cardFeePill
-                        .padding(.top, 8)
-                        .padding(.leading, 16)
-                }
-            }
             .overlay(alignment: .top) {
                 if let stampToastCode {
                     stampToastPill(code: stampToastCode)
-                        .padding(.top, 8)
+                        .padding(.top, 60)
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                         .allowsHitTesting(false)
                 }
             }
-            .overlay(alignment: .top) {
-                if landingMode.isActive && stampToastCode == nil {
-                    landingModeLivePill
-                        .padding(.top, 56)
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                }
-            }
             .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.86), value: stampToastCode)
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.86), value: landingMode.isActive)
             .tabItem {
                 Image(systemName: "arrow.left.arrow.right.circle.fill")
                 Text("Convert")
@@ -1192,6 +1214,9 @@ struct HomeView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .accessibilityAddTraits(.isModal)
+            }
+            .onChange(of: landingMode.convertDeepLinkTick) { _, _ in
+                handleConvertDeepLink()
             }
             .onChange(of: cardFeeSettings.includeFeeInMainConverter) { _, _ in
                 refreshConversionForFeeChange()
@@ -1285,36 +1310,63 @@ struct HomeView: View {
         .onChange(of: navigation.generation) { _, _ in
             applyPendingNavigation()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .tiloDeepLink)) { _ in
-            applyPendingNavigation()
-        }
     }
 
-    /// Opens Convert, the price scanner, or Landing Mode from Shortcuts, controls, and deep links.
+    /// Opens Convert, the price scanner, Landing Mode, or Markup Shield from Shortcuts, controls, and deep links.
     private func applyPendingNavigation() {
+        let requestedGeneration = navigation.generation
         guard let link = navigation.consume() else { return }
 
-        switch link {
-        case .convert, .widgetTap:
-            selectedTab = 0
-        case .scan:
-            selectedTab = 0
-            presentAfterTabSwitch {
-                showCameraScanner = true
+        Task { @MainActor in
+            let hadModal = dismissConflictingPresentations(except: link) || selectedTab == 3
+            if hadModal {
+                try? await Task.sleep(for: .milliseconds(350))
             }
-        case .landing:
-            selectedTab = 0
-            presentAfterTabSwitch {
-                showLandingMode = true
-            }
-        case .pro:
-            PaywallPresenter.shared.present(source: "widget")
+            guard navigation.generation == requestedGeneration else { return }
+            presentDeepLink(link)
         }
     }
 
-    private func presentAfterTabSwitch(_ present: @escaping () -> Void) {
-        DispatchQueue.main.async {
-            present()
+    @discardableResult
+    private func dismissConflictingPresentations(except link: TiloDeepLink) -> Bool {
+        let paywallOpen = PaywallPresenter.shared.isPresented
+        let hadModal = showCameraScanner
+            || showBanknoteStack
+            || showTerminalCheck
+            || showLandingMode
+            || showWidgetGuide
+            || showSatisfactionPrompt
+            || paywallOpen
+
+        showCameraScanner = false
+        showBanknoteStack = false
+        showTerminalCheck = false
+        showLandingMode = false
+        showWidgetGuide = false
+        showSatisfactionPrompt = false
+        if link != .pro {
+            PaywallPresenter.shared.dismiss()
+        }
+        return hadModal
+    }
+
+    private func presentDeepLink(_ link: TiloDeepLink) {
+        switch link {
+        case .convert, .widgetTap:
+            handleConvertDeepLink()
+        case .scan:
+            selectedTab = 0
+            showLandingMode = false
+            showCameraScanner = true
+        case .landing:
+            selectedTab = 0
+            showLandingMode = true
+        case .markup:
+            selectedTab = 0
+            showLandingMode = false
+            showTerminalCheck = true
+        case .pro:
+            PaywallPresenter.shared.present(source: "widget")
         }
     }
 
@@ -1325,7 +1377,7 @@ struct HomeView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(
-                Capsule()
+                Color.clear
                     .glassEffect(in: .capsule)
             )
             .accessibilityAddTraits(.isStaticText)

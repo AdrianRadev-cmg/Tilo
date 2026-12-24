@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct LandingModeSheet: View {
     let sourceCode: String
@@ -24,6 +25,7 @@ struct LandingModeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
 
     @State private var pinTick = 0
     @State private var isWorking = false
@@ -65,14 +67,8 @@ struct LandingModeSheet: View {
                             introCopy
                             previewCard
                             pinButton
+                            pinStatus
                             autoDetectCard
-                            if let statusMessage = manager.statusMessage {
-                                Text(statusMessage)
-                                    .font(.footnote)
-                                    .foregroundColor(.white.opacity(0.68))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .accessibilityLabel(statusMessage)
-                            }
                         }
                         .padding(.bottom, 12)
                     }
@@ -101,14 +97,13 @@ struct LandingModeSheet: View {
                 )
             }
             applyDetectedCurrencyIfNeeded()
+            manager.refreshLocationDeniedMessage()
         }
         .onChange(of: manager.pendingDetectedCurrencyCode) { _, _ in
             applyDetectedCurrencyIfNeeded()
         }
-        .transaction { transaction in
-            if reduceMotion {
-                transaction.animation = nil
-            }
+        .onChange(of: manager.convertDeepLinkTick) { _, _ in
+            close()
         }
     }
 
@@ -132,10 +127,9 @@ struct LandingModeSheet: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("TILO · LANDING MODE")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .tracking(1.1)
                     .foregroundColor(.white.opacity(0.55))
-                    .accessibilityAddTraits(.isHeader)
 
                 Text("Landing Mode")
                     .font(.title.bold())
@@ -201,16 +195,20 @@ struct LandingModeSheet: View {
             pinTick += 1
             Task { await toggleLandingMode() }
         } label: {
-            Text(manager.isActive ? "End Landing Mode" : "Pin to Lock Screen")
-                .font(.body.weight(.semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(TiloPurpleCTA.gradient)
-                )
+            HStack(spacing: 8) {
+                if isWorking {
+                    ProgressView()
+                        .tint(.white)
+                        .controlSize(.small)
+                }
+                Text(manager.isActive ? "End Landing Mode" : "Pin to Lock Screen")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(.white)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 44)
+            .padding(.vertical, 10)
+            .background(pinButtonBackground)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .disabled(isWorking)
@@ -220,6 +218,71 @@ struct LandingModeSheet: View {
             ? "Double tap to remove the Live Activity from your Lock Screen"
             : "Double tap to pin live rates to your Lock Screen"
         )
+        .accessibilityValue(isWorking ? "Working" : "")
+    }
+
+    @ViewBuilder
+    private var pinButtonBackground: some View {
+        if manager.isActive {
+            Color.clear
+                .glassEffect(
+                    .regular.interactive().tint(Color.white.opacity(0.10)),
+                    in: .rect(cornerRadius: 14)
+                )
+        } else {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(TiloPurpleCTA.gradient)
+        }
+    }
+
+    @ViewBuilder
+    private var pinStatus: some View {
+        if let statusMessage = manager.statusMessage {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(statusMessage)
+                    .font(.footnote)
+                    .foregroundColor(.white.opacity(0.68))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(statusMessage)
+
+                if manager.showsOpenSettingsButton {
+                    openSettingsButton
+                }
+            }
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+        } else if manager.liveActivitiesNeedSettings {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Live Activities are off for Tilo. Open Settings to allow them, then pin Landing Mode again.")
+                    .font(.footnote)
+                    .foregroundColor(.white.opacity(0.68))
+                    .fixedSize(horizontal: false, vertical: true)
+                openSettingsButton
+            }
+        }
+    }
+
+    private var openSettingsButton: some View {
+        Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
+            }
+        } label: {
+            Text("Open Settings")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 44)
+                .background(
+                    Color.clear
+                        .glassEffect(
+                            .regular.interactive().tint(Color.white.opacity(0.10)),
+                            in: .rect(cornerRadius: 12)
+                        )
+                )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Open Settings")
+        .accessibilityHint("Double tap to open iOS Settings for Tilo")
     }
 
     private var autoDetectCard: some View {
@@ -238,6 +301,14 @@ struct LandingModeSheet: View {
             .tint(TiloPurpleCTA.solid)
             .frame(minHeight: 44)
             .accessibilityHint("When on, Tilo can detect the country you arrive in and suggest the local currency")
+
+            if manager.locationNeedsSettings {
+                Text("Location is off for Tilo. Open Settings to allow arrival detection.")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.68))
+                    .fixedSize(horizontal: false, vertical: true)
+                openSettingsButton
+            }
 
             if let country = manager.lastDetectedCountryCode,
                let name = CountryCurrencyMapper.countryName(forCountry: country),
@@ -340,25 +411,31 @@ struct LandingModeLockScreenPreview: View {
             VStack(alignment: .leading, spacing: 8) {
                 overline
                 rateLabel
-                if state.isOffline {
-                    cachedPill
-                }
+                statusPills
             }
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 overline
                 Spacer(minLength: 8)
                 rateLabel
-                if state.isOffline {
-                    cachedPill
-                }
+                statusPills
             }
         }
     }
 
+    @ViewBuilder
+    private var statusPills: some View {
+        if state.isOffline {
+            cachedPill
+        }
+        if state.cardFeePercent > 0 {
+            feePill
+        }
+    }
+
     private var overline: some View {
-        Text("TILO · LANDING MODE")
-            .font(.system(size: 11, weight: .semibold))
+        Text(TiloLiveActivityCheatSheet.bannerOverline(destinationLabel: attributes.destinationLabel))
+            .font(.caption2.weight(.semibold))
             .tracking(1.1)
             .foregroundColor(.white.opacity(0.62))
             .lineLimit(1)
@@ -380,8 +457,16 @@ struct LandingModeLockScreenPreview: View {
     }
 
     private var cachedPill: some View {
-        Text("Cached")
-            .font(.caption2.weight(.semibold))
+        statusPill("Cached")
+    }
+
+    private var feePill: some View {
+        statusPill(TiloLiveActivityCheatSheet.formatFeePill(state.cardFeePercent))
+    }
+
+    private func statusPill(_ title: String) -> some View {
+        Text(title)
+            .font(.caption2.weight(.semibold).monospacedDigit())
             .foregroundColor(.white.opacity(0.78))
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -396,9 +481,7 @@ struct LandingModeLockScreenPreview: View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(state.denominations.prefix(3).enumerated()), id: \.offset) { _, denomination in
-                    Text(pairText(denomination))
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundColor(.white)
+                    cheatSheetColumn(denomination)
                 }
             }
         } else {
@@ -410,15 +493,39 @@ struct LandingModeLockScreenPreview: View {
                             .frame(width: 0.5)
                             .padding(.vertical, 2)
                     }
-                    Text(pairText(denomination))
-                        .font(.caption.weight(.semibold).monospacedDigit())
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.55)
+                    cheatSheetColumn(denomination)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 6)
                 }
             }
+        }
+    }
+
+    private func cheatSheetColumn(_ denomination: LiveActivityDenomination) -> some View {
+        VStack(spacing: 2) {
+            Text(
+                TiloLiveActivityCheatSheet.formatLocalAmount(
+                    denomination.localAmount,
+                    currencyCode: attributes.targetCode,
+                    symbol: attributes.targetSymbol
+                )
+            )
+            .font(.caption2.weight(.medium).monospacedDigit())
+            .foregroundColor(.white.opacity(0.78))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+
+            Text(
+                TiloLiveActivityCheatSheet.formatHomeAmount(
+                    denomination.homeAmount,
+                    currencyCode: attributes.sourceCode,
+                    symbol: attributes.sourceSymbol
+                )
+            )
+            .font(.subheadline.weight(.semibold).monospacedDigit())
+            .foregroundColor(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
     }
 
@@ -440,7 +547,10 @@ struct LandingModeLockScreenPreview: View {
         )
         let pairs = state.denominations.prefix(3).map(pairText).joined(separator: ", ")
         let cached = state.isOffline ? " Cached rates." : ""
-        return "Lock Screen preview. \(rate). \(pairs).\(cached)"
+        let fee = state.cardFeePercent > 0
+            ? " Includes a \(TiloLiveActivityCheatSheet.formatFeePill(state.cardFeePercent))."
+            : ""
+        return "Lock Screen preview. \(rate). \(pairs).\(cached)\(fee)"
     }
 }
 

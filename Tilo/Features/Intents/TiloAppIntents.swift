@@ -104,7 +104,9 @@ struct TiloShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: OpenPriceScannerIntent(),
             phrases: [
-                "Scan a price with \(.applicationName)"
+                "Scan a price with \(.applicationName)",
+                "Scan a price tag with \(.applicationName)",
+                "Open the price scanner in \(.applicationName)"
             ],
             shortTitle: "Scan Price",
             systemImageName: "camera.viewfinder"
@@ -112,7 +114,9 @@ struct TiloShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: OpenTiloConverterIntent(),
             phrases: [
-                "Open \(.applicationName)"
+                "Open \(.applicationName)",
+                "Open Convert in \(.applicationName)",
+                "Show the converter in \(.applicationName)"
             ],
             shortTitle: "Open Tilo",
             systemImageName: "arrow.left.arrow.right"
@@ -120,7 +124,9 @@ struct TiloShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: QuickConvertAmountIntent(),
             phrases: [
-                "Convert currency with \(.applicationName)"
+                "Convert currency with \(.applicationName)",
+                "Convert an amount with \(.applicationName)",
+                "Quick convert with \(.applicationName)"
             ],
             shortTitle: "Convert Currency",
             systemImageName: "arrow.left.arrow.right.circle"
@@ -128,7 +134,9 @@ struct TiloShortcutsProvider: AppShortcutsProvider {
         AppShortcut(
             intent: OpenLandingModeIntent(),
             phrases: [
-                "Open Landing Mode with \(.applicationName)"
+                "Open Landing Mode with \(.applicationName)",
+                "Show Landing Mode in \(.applicationName)",
+                "Start Landing Mode with \(.applicationName)"
             ],
             shortTitle: "Landing Mode",
             systemImageName: "lock.iphone"

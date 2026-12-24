@@ -75,11 +75,9 @@ struct QuickLaunchEntryCard: View {
 
 /// Minimalist guide for Action Button, Control Centre, and StandBy.
 struct QuickLaunchGuideSheet: View {
-    var onClose: () -> Void
-
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var entitlements = ProEntitlementManager.shared
 
     var body: some View {
         NavigationStack {
@@ -93,18 +91,14 @@ struct QuickLaunchGuideSheet: View {
                             guideCard(
                                 icon: "button.horizontal.top.press",
                                 title: "Action Button",
-                                detail: "Open Settings, tap Action Button, then choose Shortcut. Pick Scan a Price or Open Tilo."
+                                detail: "Open Settings, tap Action Button, then choose Shortcut or Controls. Pick Scan a Price or Open Tilo."
                             )
                             guideCard(
                                 icon: "switch.2",
                                 title: "Control Centre",
                                 detail: "Swipe down from the top-right corner, touch and hold, then add Scan Price or Tilo Convert. The same controls sit on the Lock Screen."
                             )
-                            guideCard(
-                                icon: "moon.stars",
-                                title: "StandBy",
-                                detail: "Charge iPhone on its side, touch and hold the display, then add Tilo StandBy. A tap opens Convert."
-                            )
+                            standByCard
                             shortcutsRow
                         }
                         .padding(.bottom, 12)
@@ -141,10 +135,10 @@ struct QuickLaunchGuideSheet: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("TILO · QUICK LAUNCH")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.caption2.weight(.semibold))
                     .tracking(1.1)
                     .foregroundColor(.white.opacity(0.55))
-                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHidden(true)
 
                 Text("Quick Launch")
                     .font(.title.bold())
@@ -155,7 +149,7 @@ struct QuickLaunchGuideSheet: View {
             Spacer(minLength: 8)
 
             Button {
-                close()
+                dismiss()
             } label: {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
@@ -181,6 +175,48 @@ struct QuickLaunchGuideSheet: View {
             .font(.subheadline)
             .foregroundColor(.white.opacity(0.72))
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var standByCard: some View {
+        let detail = "Charge iPhone on its side, touch and hold the display, then add Tilo StandBy. A tap opens Convert."
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "moon.stars")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 28, height: 28)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text("StandBy")
+                            .font(.headline)
+                            .foregroundColor(.white)
+                        if !entitlements.isPro {
+                            ProBadge()
+                        }
+                    }
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.72))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(entitlements.isPro ? "Included with Tilo Pro" : "StandBy rates are included with Tilo Pro")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.55))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color.clear
+                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(entitlements.isPro
+            ? "StandBy. \(detail) Included with Tilo Pro."
+            : "StandBy. \(detail) Included with Tilo Pro.")
     }
 
     private func guideCard(icon: String, title: String, detail: String) -> some View {
@@ -247,7 +283,7 @@ struct QuickLaunchGuideSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             ShortcutsLink()
-                .shortcutsLinkStyle(.automatic)
+                .shortcutsLinkStyle(.dark)
                 .frame(minHeight: 44)
                 .accessibilityLabel("Open Tilo shortcuts")
         }
@@ -257,11 +293,6 @@ struct QuickLaunchGuideSheet: View {
             Color.clear
                 .glassEffect(.regular, in: .rect(cornerRadius: 16))
         )
-    }
-
-    private func close() {
-        onClose()
-        dismiss()
     }
 }
 
@@ -275,5 +306,5 @@ struct QuickLaunchGuideSheet: View {
 }
 
 #Preview("Quick Launch guide") {
-    QuickLaunchGuideSheet(onClose: {})
+    QuickLaunchGuideSheet()
 }

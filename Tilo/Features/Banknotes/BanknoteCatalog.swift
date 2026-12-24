@@ -140,39 +140,31 @@ enum BanknoteCatalog {
     }
 
     static func formatDenomination(_ value: Double, currencyCode: String) -> String {
-        let symbol = currencySymbol(for: currencyCode)
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        if value.rounded() == value {
-            formatter.minimumFractionDigits = 0
-            formatter.maximumFractionDigits = 0
-        } else {
-            formatter.minimumFractionDigits = 2
-            formatter.maximumFractionDigits = 2
-        }
+        let formatter = value.rounded() == value ? integerAmountFormatter : decimalAmountFormatter
         let amount = formatter.string(from: NSNumber(value: value)) ?? String(Int(value))
-        if symbol == currencyCode {
-            return "\(amount) \(currencyCode)"
-        }
-        return "\(symbol)\(amount)"
+        return prefixedAmount(amount, currencyCode: currencyCode)
     }
 
     static func formatConverted(_ value: Double, currencyCode: String) -> String {
-        let symbol = currencySymbol(for: currencyCode)
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = true
-        if zeroDecimalCurrencies.contains(currencyCode) {
-            formatter.minimumFractionDigits = 0
-            formatter.maximumFractionDigits = 0
-        } else {
-            formatter.minimumFractionDigits = 2
-            formatter.maximumFractionDigits = 2
-        }
+        let formatter = zeroDecimalCurrencies.contains(currencyCode) ? integerAmountFormatter : decimalAmountFormatter
         let amount = formatter.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
+        return prefixedAmount(amount, currencyCode: currencyCode)
+    }
+
+    static func formatRate(_ rate: Double) -> String {
+        rateFormatter.string(from: NSNumber(value: rate)) ?? String(format: "%.4f", rate)
+    }
+
+    static func formatTimestamp(_ date: Date) -> String {
+        timestampFormatter.string(from: date)
+    }
+
+    static func iso8601String(from date: Date) -> String {
+        iso8601Formatter.string(from: date)
+    }
+
+    private static func prefixedAmount(_ amount: String, currencyCode: String) -> String {
+        let symbol = currencySymbol(for: currencyCode)
         if symbol == currencyCode {
             return "\(amount) \(currencyCode)"
         }
@@ -197,7 +189,8 @@ enum BanknoteCatalog {
         case "ZAR": return "R"
         case "BRL": return "R$"
         case "ILS": return "₪"
-        case "AED", "SAR", "QAR": return "﷼"
+        case "AED": return "د.إ"
+        case "SAR", "QAR": return "﷼"
         case "PHP": return "₱"
         case "MYR": return "RM"
         case "IDR": return "Rp"
@@ -274,7 +267,6 @@ enum BanknoteCatalog {
         ]),
         "JPY": notes("JPY", [
             (1_000, "1E4F8A", "1A365D", .light),
-            (2_000, "1F6B4A", "14532D", .light),
             (5_000, "5B3A8C", "4C1D95", .light),
             (10_000, "8A4B22", "7C2D12", .light)
         ]),
@@ -568,6 +560,45 @@ enum BanknoteCatalog {
         "JPY", "KRW", "VND", "IDR", "CLP", "ISK", "HUF", "TWD", "UGX", "RWF",
         "XAF", "XOF", "XPF", "KMF", "DJF", "GNF", "PYG", "VUV", "BIF"
     ]
+
+    private static let integerAmountFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 0
+        return formatter
+    }()
+
+    private static let decimalAmountFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        return formatter
+    }()
+
+    private static let rateFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 4
+        formatter.maximumFractionDigits = 4
+        return formatter
+    }()
+
+    private static let timestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
+    private static let iso8601Formatter = ISO8601DateFormatter()
 
     private static let veryHighValue: Set<String> = ["KWD", "BHD", "OMR", "JOD", "GBP"]
     private static let highValue: Set<String> = [

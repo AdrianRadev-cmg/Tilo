@@ -27,7 +27,8 @@ final class BanknoteCatalogTests: XCTestCase {
             let series = BanknoteCatalog.series(for: code)
             XCTAssertTrue(series.isCurated, "\(code) should be curated")
             XCTAssertEqual(series.currencyCode, code)
-            XCTAssertGreaterThanOrEqual(series.notes.count, 4, "\(code) needs at least 4 notes")
+            let minimumNotes = code == "JPY" ? 3 : 4
+            XCTAssertGreaterThanOrEqual(series.notes.count, minimumNotes, "\(code) needs at least \(minimumNotes) notes")
             XCTAssertLessThanOrEqual(series.notes.count, 6, "\(code) should have at most 6 notes")
 
             let values = series.notes.map(\.denomination)
@@ -94,13 +95,15 @@ final class BanknoteCatalogTests: XCTestCase {
     func testKnownCirculatingDenominations() {
         XCTAssertEqual(BanknoteCatalog.series(for: "USD").notes.map(\.denomination), [1, 5, 10, 20, 50, 100])
         XCTAssertEqual(BanknoteCatalog.series(for: "GBP").notes.map(\.denomination), [5, 10, 20, 50])
-        XCTAssertEqual(BanknoteCatalog.series(for: "JPY").notes.map(\.denomination), [1_000, 2_000, 5_000, 10_000])
+        XCTAssertEqual(BanknoteCatalog.series(for: "JPY").notes.map(\.denomination), [1_000, 5_000, 10_000])
         XCTAssertEqual(BanknoteCatalog.series(for: "EUR").notes.map(\.denomination), [5, 10, 20, 50, 100, 200])
     }
 
     func testDenominationFormattingUsesBritishGrouping() {
         XCTAssertEqual(BanknoteCatalog.formatDenomination(10_000, currencyCode: "JPY"), "¥10,000")
         XCTAssertEqual(BanknoteCatalog.formatConverted(52, currencyCode: "GBP"), "£52.00")
+        XCTAssertEqual(BanknoteCatalog.formatDenomination(50, currencyCode: "AED"), "د.إ50")
+        XCTAssertEqual(BanknoteCatalog.formatRate(0.0052), "0.0052")
     }
 
     func testCashCounterAddsAndClears() {

@@ -381,7 +381,6 @@ struct HomeView: View {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         presentStampToast(code: unlock.currencyCode)
-        passport.consumeLatestUnlock()
     }
 
     private func presentStampToast(code: String) {
@@ -400,6 +399,11 @@ struct HomeView: View {
     private func applyPassportConvertRequest() {
         guard let code = passport.consumeConvertRequest() else { return }
         guard let currency = Currency.mockData.first(where: { $0.code == code }) else { return }
+        if fromCurrencyCode == currency.code {
+            fromCurrencyCode = toCurrencyCode
+            fromCurrencyName = toCurrencyName
+            fromFlagEmoji = toFlagEmoji
+        }
         toCurrencyCode = currency.code
         toCurrencyName = currency.name
         toFlagEmoji = currency.flag
@@ -485,7 +489,7 @@ struct HomeView: View {
             
             // Convert amount from top card to bottom card
             if let converted = await exchangeService.convert(amount: fromAmount, from: fromCurrencyCode, to: toCurrencyCode) {
-                toAmount = feeAdjustedDestinationAmount(converted)
+                toAmount = feeAdjustedConvertedAmount(converted, destinationCode: toCurrencyCode)
                 didConvert = true
                 
                 if trackAnalytics {
@@ -528,7 +532,11 @@ struct HomeView: View {
             rateLastFetched = Date() // Track when rate was actually fetched
             
             // Convert amount from bottom card to top card (reverse)
-            if let converted = await exchangeService.convert(amount: midMarketLocalAmount(fromDisplayed: toAmount), from: toCurrencyCode, to: fromCurrencyCode) {
+            if let converted = await exchangeService.convert(
+                amount: midMarketAmount(fromDisplayed: toAmount, displayedCode: toCurrencyCode),
+                from: toCurrencyCode,
+                to: fromCurrencyCode
+            ) {
                 fromAmount = converted
                 didConvert = true
             }
@@ -685,13 +693,8 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect()
-                .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
                 .contentShape(Circle())
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Scan a price")
@@ -706,17 +709,20 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect()
-                .clipShape(Circle())
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
                 .contentShape(Circle())
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Pocket notes")
         .accessibilityHint("Double tap to view banknotes for the current currency")
+    }
+
+    private var headerGlassCircle: some View {
+        Color.clear
+            .glassEffect(
+                .regular.tint(Color.white.opacity(0.12)),
+                in: .circle
+            )
     }
 
     private var markupShieldButton: some View {
@@ -728,13 +734,7 @@ struct HomeView: View {
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
-                .background(
-                    Color.clear
-                        .glassEffect(
-                            .regular.tint(Color.white.opacity(0.12)),
-                            in: .circle
-                        )
-                )
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Markup Shield")
@@ -782,22 +782,27 @@ struct HomeView: View {
         if fromCurrencyCode != localeHome && toCurrencyCode == localeHome {
             return fromAmount
         }
-        return midMarketLocalAmount(fromDisplayed: toAmount)
+        return midMarketAmount(fromDisplayed: toAmount, displayedCode: toCurrencyCode)
     }
 
-    private func feeAdjustedDestinationAmount(_ midMarketAmount: Double) -> Double {
-        guard cardFeeSettings.appliesFeeToMainConverter else { return midMarketAmount }
-        return MarkupShieldCalculator.feeAdjustedDestinationAmount(
-            midMarketAmount: midMarketAmount,
-            feePercent: cardFeeSettings.feePercent
+    private var converterFeePercent: Double {
+        cardFeeSettings.appliesFeeToMainConverter ? cardFeeSettings.feePercent : 0
+    }
+
+    private func feeAdjustedConvertedAmount(_ midMarketAmount: Double, destinationCode: String) -> Double {
+        MarkupShieldCalculator.applyConverterFee(
+            midMarketConverted: midMarketAmount,
+            feePercent: converterFeePercent,
+            destinationIsHome: destinationCode == LocaleCurrencyDefaults.getHomeCurrency().code
         )
     }
 
-    private func midMarketLocalAmount(fromDisplayed displayed: Double) -> Double {
-        guard cardFeeSettings.appliesFeeToMainConverter else { return displayed }
-        let multiplier = cardFeeSettings.converterFeeMultiplier
-        guard multiplier > 0 else { return displayed }
-        return displayed * multiplier
+    private func midMarketAmount(fromDisplayed displayed: Double, displayedCode: String) -> Double {
+        MarkupShieldCalculator.midMarketAmountBeforeFee(
+            displayed: displayed,
+            feePercent: converterFeePercent,
+            displayedIsHomeCost: displayedCode == LocaleCurrencyDefaults.getHomeCurrency().code
+        )
     }
 
     private func refreshConversionForFeeChange() {
@@ -828,16 +833,27 @@ struct HomeView: View {
                 GeometryReader { geometry in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        // Offline indicator - only shown when disconnected
-                        if !networkMonitor.isConnected {
-                            HStack {
-                                OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
-                                Spacer()
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                if !networkMonitor.isConnected {
+                                    OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
+                                }
+                                if cardFeeSettings.appliesFeeToMainConverter {
+                                    cardFeePill
+                                }
                             }
-                            .padding(.horizontal, max(16, geometry.size.width * 0.04))
-                            .padding(.top, min(40, geometry.size.height * 0.05))
-                            .padding(.bottom, 12)
+                            Spacer(minLength: 8)
+                            GlassEffectContainer(spacing: 8) {
+                                HStack(spacing: 8) {
+                                    markupShieldButton
+                                    banknoteButton
+                                    cameraScannerButton
+                                }
+                            }
                         }
+                        .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                        .padding(.top, 8)
+                        .padding(.bottom, 12)
                         
                         // Purple section with currency cards
                         ZStack {
@@ -950,7 +966,6 @@ struct HomeView: View {
                             // SwapButton centered and always on top
                                 SwapButton(action: swapCurrencies)
                         }
-                        .padding(.top, networkMonitor.isConnected ? min(64, max(56, geometry.size.height * 0.07)) : 8)
                         
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
@@ -1046,28 +1061,10 @@ struct HomeView: View {
                 }
                 .ignoresSafeArea(.keyboard) // Prevent layout jump when keyboard opens/closes
             }
-            .overlay(alignment: .topTrailing) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        markupShieldButton
-                        banknoteButton
-                        cameraScannerButton
-                    }
-                }
-                .padding(.top, 8)
-                .padding(.trailing, 16)
-            }
-            .overlay(alignment: .topLeading) {
-                if cardFeeSettings.appliesFeeToMainConverter {
-                    cardFeePill
-                        .padding(.top, 8)
-                        .padding(.leading, 16)
-                }
-            }
             .overlay(alignment: .top) {
                 if let stampToastCode {
                     stampToastPill(code: stampToastCode)
-                        .padding(.top, 8)
+                        .padding(.top, 60)
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                         .allowsHitTesting(false)
                 }
@@ -1214,7 +1211,7 @@ struct HomeView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(
-                Capsule()
+                Color.clear
                     .glassEffect(in: .capsule)
             )
             .accessibilityAddTraits(.isStaticText)

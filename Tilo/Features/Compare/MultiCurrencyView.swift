@@ -15,6 +15,7 @@ struct MultiCurrencyView: View {
     @FocusState private var amountFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 32
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -30,6 +31,8 @@ struct MultiCurrencyView: View {
                     .padding(.horizontal, max(16, geometry.size.width * 0.04))
                     .padding(.top, max(36, geometry.size.height * 0.02 + 16))
                     .padding(.bottom, 40)
+                    .allowsHitTesting(entitlements.isPro)
+                    .accessibilityHidden(!entitlements.isPro)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -64,6 +67,14 @@ struct MultiCurrencyView: View {
         .transaction { transaction in
             if reduceMotion {
                 transaction.animation = nil
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    amountFocused = false
+                }
             }
         }
     }
@@ -184,14 +195,13 @@ struct MultiCurrencyView: View {
         .padding(18)
         .background(glassCardBackground)
         .overlay(glassCardHighlight)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
         .allowsHitTesting(entitlements.isPro)
     }
 
     private var amountField: some View {
         TextField("0", text: $model.amountText)
             .keyboardType(.decimalPad)
-            .font(.system(size: 32, weight: .semibold))
+            .font(.system(size: amountSize, weight: .semibold))
             .foregroundColor(.white)
             .monospacedDigit()
             .focused($amountFocused)
@@ -333,7 +343,6 @@ struct MultiCurrencyView: View {
                 .stroke(isActive ? Color.white.opacity(0.28) : Color.clear, lineWidth: 1)
         )
         .overlay(glassCardHighlight)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private func currencyIdentity(_ currency: Currency) -> some View {

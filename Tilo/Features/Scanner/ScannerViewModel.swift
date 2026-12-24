@@ -44,6 +44,8 @@ final class ScannerViewModel: ObservableObject {
 
     private let exchangeService = ExchangeRateService.shared
     private var conversionTask: Task<Void, Never>?
+    private var lastDetectionDate: Date?
+    private let dropHoldInterval: TimeInterval = 0.5
 
     init(
         sourceCode: String,
@@ -74,6 +76,12 @@ final class ScannerViewModel: ObservableObject {
                 }
             }
         }
+        cameraService.onTorchAvailabilityChanged = { [weak self] available in
+            Task { @MainActor in
+                self?.isTorchAvailable = available
+            }
+        }
+        isTorchAvailable = CameraScannerService.defaultBackCameraHasTorch
     }
 
     var selectedPrice: ParsedPriceCandidate? {
@@ -95,8 +103,10 @@ final class ScannerViewModel: ObservableObject {
         }
 
         if accessState == .authorised {
-            cameraService.start()
-            isTorchAvailable = cameraService.isTorchAvailable
+            isTorchAvailable = CameraScannerService.defaultBackCameraHasTorch
+            if !isFrozen {
+                cameraService.start()
+            }
         }
     }
 
@@ -176,8 +186,24 @@ final class ScannerViewModel: ObservableObject {
         guard !isFrozen else { return }
 
         let parsed = PriceTextParser.parse(observations: observations)
-        let previousID = selectedPrice?.id
         let previousAmount = selectedPrice?.amount
+
+        if parsed.isEmpty {
+            if let lastDetectionDate,
+               Date().timeIntervalSince(lastDetectionDate) < dropHoldInterval,
+               !detectedPrices.isEmpty {
+                return
+            }
+
+            detectedPrices = []
+            selectedPriceID = nil
+            if previousAmount != nil {
+                refreshConversion()
+            }
+            return
+        }
+
+        lastDetectionDate = Date()
         detectedPrices = parsed
 
         if let previousAmount, let match = parsed.first(where: { abs($0.amount - previousAmount) < 0.0001 }) {
@@ -186,11 +212,24 @@ final class ScannerViewModel: ObservableObject {
             selectedPriceID = parsed.first?.id
         }
 
-        if selectedPriceID != previousID, selectedPrice != nil {
-            selectionTick += 1
-        }
+        let newAmount = selectedPrice?.amount
+        let amountChanged: Bool = {
+            switch (previousAmount, newAmount) {
+            case (nil, nil):
+                return false
+            case (nil, _), (_, nil):
+                return true
+            case let (old?, new?):
+                return abs(new - old) >= 0.0001
+            }
+        }()
 
-        refreshConversion()
+        if amountChanged {
+            if newAmount != nil {
+                selectionTick += 1
+            }
+            refreshConversion()
+        }
     }
 
     private func refreshConversion() {
@@ -216,19 +255,31 @@ final class ScannerViewModel: ObservableObject {
     }
 
     private func format(_ amount: Double, currencyCode: String) -> String {
+        let formatter = Self.zeroDecimalCurrencies.contains(currencyCode)
+            ? Self.integerFormatter
+            : Self.decimalFormatter
+        return formatter.string(from: NSNumber(value: amount)) ?? String(format: "%.2f", amount)
+    }
+
+    private static let integerFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "en_GB")
         formatter.numberStyle = .decimal
         formatter.usesGroupingSeparator = true
-        if Self.zeroDecimalCurrencies.contains(currencyCode) {
-            formatter.minimumFractionDigits = 0
-            formatter.maximumFractionDigits = 0
-        } else {
-            formatter.minimumFractionDigits = 2
-            formatter.maximumFractionDigits = 2
-        }
-        return formatter.string(from: NSNumber(value: amount)) ?? String(format: "%.2f", amount)
-    }
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 0
+        return formatter
+    }()
+
+    private static let decimalFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
+        return formatter
+    }()
 
     private static let zeroDecimalCurrencies: Set<String> = [
         "JPY", "KRW", "VND", "IDR", "CLP", "ISK", "HUF", "TWD", "UGX", "RWF",

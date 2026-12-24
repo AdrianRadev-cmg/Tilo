@@ -17,61 +17,61 @@ struct CurrencyStampDetailSheet: View {
     @State private var isLoadingRate = false
 
     var body: some View {
-        VStack(spacing: 20) {
-            CurrencyStampView(
-                currencyCode: stamp.currencyCode,
-                symbol: stamp.symbol,
-                regionCode: stamp.regionCode,
-                width: 136 * 1.25,
-                appliesTilt: false
-            )
-            .padding(.top, 12)
-
-            VStack(spacing: 4) {
-                Text(stamp.currencyName)
-                    .font(.title3.weight(.semibold))
-                    .foregroundColor(.white)
-                Text("\(stamp.currencyCode) · \(stamp.regionCode)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundColor(.white.opacity(0.6))
-            }
-
-            VStack(spacing: 0) {
-                detailRow(title: "First stamped", value: CurrencyPassportFormat.longDate(stamp.firstStampedAt))
-                hairline
-                detailRow(
-                    title: "Rate when stamped",
-                    value: "1 \(stamp.quoteCurrencyCode) = \(CurrencyPassportFormat.detailRate(stamp.rateWhenStamped)) \(stamp.currencyCode)"
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 20) {
+                CurrencyStampView(
+                    currencyCode: stamp.currencyCode,
+                    symbol: stamp.symbol,
+                    regionCode: stamp.regionCode,
+                    width: 136 * 1.25,
+                    appliesTilt: false
                 )
-                hairline
-                currentRateRow
-                hairline
-                detailRow(title: "Times converted", value: "\(stamp.conversionCount)")
-            }
-            .padding(.horizontal, 4)
+                .padding(.top, 12)
 
-            Button {
-                onConvert(stamp.currencyCode)
-                close()
-            } label: {
-                Text("Convert \(stamp.currencyCode) now")
-                    .font(.body.weight(.semibold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 44)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(TiloPurpleCTA.gradient)
+                VStack(spacing: 4) {
+                    Text(stamp.currencyName)
+                        .font(.title3.weight(.semibold))
+                        .foregroundColor(.white)
+                    Text("\(stamp.currencyCode) · \(stamp.regionCode)")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundColor(.white.opacity(0.6))
+                }
+
+                VStack(spacing: 0) {
+                    detailRow(title: "First stamped", value: CurrencyPassportFormat.longDate(stamp.firstStampedAt))
+                    hairline
+                    detailRow(
+                        title: "Rate when stamped",
+                        value: "1 \(stamp.quoteCurrencyCode) = \(CurrencyPassportFormat.detailRate(stamp.rateWhenStamped)) \(stamp.currencyCode)"
                     )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Convert \(stamp.currencyCode) now")
+                    hairline
+                    currentRateRow
+                    hairline
+                    detailRow(title: "Times converted", value: "\(stamp.conversionCount)")
+                }
+                .padding(.horizontal, 4)
 
-            Spacer(minLength: 0)
+                Button {
+                    onConvert(stamp.currencyCode)
+                    close()
+                } label: {
+                    Text("Convert \(stamp.currencyCode) now")
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(TiloPurpleCTA.gradient)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Convert \(stamp.currencyCode) now")
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color("grey800").ignoresSafeArea())
         .preferredColorScheme(.dark)

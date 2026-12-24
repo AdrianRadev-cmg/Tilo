@@ -23,7 +23,7 @@ struct BanknoteStackView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title) private var noteHeight: CGFloat = 168
-    @ScaledMetric(relativeTo: .body) private var peekHeight: CGFloat = 54
+    @ScaledMetric(relativeTo: .body) private var peekHeight: CGFloat = 48
 
     @State private var selectedCurrency: Currency
     @State private var selectedNoteID: String?
@@ -33,6 +33,7 @@ struct BanknoteStackView: View {
     @State private var rateUpdatedAt = Date()
     @State private var showCurrencySelector = false
     @State private var showWalletPreview = false
+    @State private var walletPreviewState: WalletPassPreviewState = .comingSoon
     @State private var walletPass: PKPass?
     @State private var isSavingPass = false
     @State private var selectionTick = 0
@@ -81,16 +82,24 @@ struct BanknoteStackView: View {
         reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.84)
     }
 
+    private var collapsedNoteHeight: CGFloat {
+        max(peekHeight, 48)
+    }
+
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [
-                    Color(red: 0.18, green: 0.09, blue: 0.38),
-                    Color(red: 0.08, green: 0.03, blue: 0.15)
-                ],
+                gradient: Gradient(stops: [
+                    Gradient.Stop(color: Color(red: 0.18, green: 0.09, blue: 0.38), location: 0.00),
+                    Gradient.Stop(color: Color(red: 0.21, green: 0.10, blue: 0.42), location: 0.06),
+                    Gradient.Stop(color: Color(red: 0.24, green: 0.11, blue: 0.48), location: 0.09),
+                    Gradient.Stop(color: Color(red: 0.13, green: 0.05, blue: 0.26), location: 0.38),
+                    Gradient.Stop(color: Color(red: 0.08, green: 0.03, blue: 0.15), location: 1.00)
+                ]),
                 startPoint: .topTrailing,
                 endPoint: .bottomLeading
             )
+            .overlay(Color.black.opacity(0.30))
             .ignoresSafeArea()
 
             VStack(spacing: 16) {
@@ -99,7 +108,7 @@ struct BanknoteStackView: View {
                     VStack(spacing: 16) {
                         headerCopy
                         noteStack
-                        focusDetails
+                        rateCaption
                     }
                     .padding(.bottom, 8)
                 }
@@ -134,16 +143,21 @@ struct BanknoteStackView: View {
         .sheet(isPresented: $showCurrencySelector) {
             CurrencySelector { currency in
                 selectedCurrency = currency
-                showCurrencySelector = false
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showWalletPreview) {
-            WalletPassPreviewView(request: walletRequest, onClose: { showWalletPreview = false })
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .accessibilityAddTraits(.isModal)
+            WalletPassPreviewView(
+                request: walletRequest,
+                state: walletPreviewState,
+                onRetry: {
+                    Task { await saveToWallet() }
+                }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .accessibilityAddTraits(.isModal)
         }
         .sheet(isPresented: Binding(
             get: { walletPass != nil },
@@ -155,63 +169,85 @@ struct BanknoteStackView: View {
                 }
             }
         }
-        .transaction { transaction in
-            if reduceMotion {
-                transaction.animation = nil
-            }
-        }
     }
 
     // MARK: - Chrome
 
     private var topBar: some View {
-        HStack(spacing: 10) {
-            iconButton(
-                systemName: "xmark",
-                label: "Close pocket notes",
-                hint: "Double tap to return to the converter"
-            ) {
-                close()
-            }
-
-            Spacer(minLength: 8)
-
-            Button {
-                showCurrencySelector = true
-            } label: {
-                HStack(spacing: 6) {
-                    Text(selectedCurrency.flag)
-                        .accessibilityHidden(true)
-                    Text(selectedCurrency.code)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.white)
-                        .monospacedDigit()
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(.white.opacity(0.78))
-                        .accessibilityHidden(true)
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                iconButton(
+                    systemName: "xmark",
+                    label: "Close pocket notes",
+                    hint: "Double tap to return to the converter"
+                ) {
+                    dismiss()
                 }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(TiloPressableButtonStyle())
-            .background(glassCapsule)
-            .accessibilityLabel("Currency \(selectedCurrency.code)")
-            .accessibilityHint("Double tap to choose a different banknote currency")
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-            iconButton(
-                systemName: "wallet.pass",
-                label: "Save to Wallet",
-                hint: "Double tap to save a cheat-sheet for this currency pair"
-            ) {
-                Task { await saveToWallet() }
+                Button {
+                    showCurrencySelector = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(selectedCurrency.flag)
+                            .accessibilityHidden(true)
+                        Text(selectedCurrency.code)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .monospacedDigit()
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.white.opacity(0.78))
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(TiloPressableButtonStyle())
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .overlay(
+                    Capsule()
+                        .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+                )
+                .accessibilityLabel("Currency \(selectedCurrency.code)")
+                .accessibilityHint("Double tap to choose a different banknote currency")
+
+                Spacer(minLength: 8)
+
+                walletButton
             }
-            .disabled(isSavingPass)
-            .opacity(isSavingPass ? 0.55 : 1)
         }
+    }
+
+    private var walletButton: some View {
+        Button {
+            Task { await saveToWallet() }
+        } label: {
+            ZStack {
+                if isSavingPass {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Image(systemName: "wallet.pass")
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(.white)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .glassEffect(.regular.interactive(), in: .circle)
+        .overlay(
+            Circle()
+                .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+        )
+        .disabled(isSavingPass)
+        .accessibilityLabel("Save to Wallet")
+        .accessibilityHint("Double tap to save a cheat-sheet for this currency pair")
+        .accessibilityValue(isSavingPass ? "Saving" : "")
     }
 
     private var headerCopy: some View {
@@ -241,7 +277,7 @@ struct BanknoteStackView: View {
                         isFocused: isSelected,
                         convertedText: convertedText(for: note)
                     )
-                    .frame(height: isSelected ? noteHeight : peekHeight + 36)
+                    .frame(height: isSelected ? noteHeight : collapsedNoteHeight + 28)
                 }
                 .buttonStyle(TiloPressableButtonStyle())
                 .offset(y: stackOffset(for: index, selectedID: selectedNote?.id, notes: stackNotes))
@@ -252,37 +288,21 @@ struct BanknoteStackView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: stackHeight(noteCount: stackNotes.count), alignment: .top)
+        .frame(height: stackHeight(selectedID: selectedNote?.id, notes: stackNotes), alignment: .top)
         .animation(stackAnimation, value: selectedNoteID)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(selectedCurrency.name) banknotes")
     }
 
     @ViewBuilder
-    private var focusDetails: some View {
-        if let note = selectedNote {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(BanknoteCatalog.formatDenomination(note.denomination, currencyCode: note.currencyCode))
-                    .font(.largeTitle.weight(.bold))
-                    .foregroundColor(.white)
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-
-                if let converted = convertedByNoteID[note.id] {
-                    Text(BanknoteCatalog.formatConverted(converted, currencyCode: targetCode))
-                        .font(.title3.weight(.semibold))
-                        .foregroundColor(.white.opacity(0.86))
-                        .monospacedDigit()
-                } else {
-                    Text("Converting…")
-                        .font(.title3.weight(.semibold))
-                        .foregroundColor(.white.opacity(0.68))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(focusAccessibilityLabel(note))
+    private var rateCaption: some View {
+        if selectedNote != nil {
+            Text(rateCaptionCopy)
+                .font(.subheadline)
+                .foregroundColor(.white.opacity(0.68))
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(rateCaptionCopy)
         }
     }
 
@@ -397,15 +417,18 @@ struct BanknoteStackView: View {
         .accessibilityHint("Double tap to apply the cash total to the converter")
     }
 
-    private var glassCapsule: some View {
-        Capsule()
-            .glassEffect(in: .capsule)
-    }
-
     private var glassCard: some View {
-        RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .glassEffect(in: .rect(cornerRadius: 20))
-            .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 4)
+        ZStack {
+            Color.clear
+                .glassEffect(in: .rect(cornerRadius: 20))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(red: 20/255, green: 8/255, blue: 58/255).opacity(0.75))
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+        )
+        .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 4)
     }
 
     private var cashTotalCopy: String {
@@ -414,6 +437,13 @@ struct BanknoteStackView: View {
 
     private var noteCountCopy: String {
         cashCounter.noteCount == 1 ? "1 note" : "\(cashCounter.noteCount) notes"
+    }
+
+    private var rateCaptionCopy: String {
+        if pairRate > 0 {
+            return "1 \(selectedCurrency.code) = \(BanknoteCatalog.formatRate(pairRate)) \(targetCode) · Tap +1 to tally"
+        }
+        return "Rate unavailable · Tap +1 to tally"
     }
 
     private var walletRequest: WalletPassRequest {
@@ -449,7 +479,7 @@ struct BanknoteStackView: View {
             toCurrency: targetCode
         )
         onUseTotal(cashCounter.total, selectedCurrency)
-        close()
+        dismiss()
     }
 
     private func saveToWallet() async {
@@ -464,7 +494,11 @@ struct BanknoteStackView: View {
         switch outcome {
         case .pass(let pass):
             walletPass = pass
-        case .preview, .failed:
+        case .preview:
+            walletPreviewState = .comingSoon
+            showWalletPreview = true
+        case .failed:
+            walletPreviewState = .failed
             showWalletPreview = true
         }
     }
@@ -496,29 +530,31 @@ struct BanknoteStackView: View {
         return BanknoteCatalog.formatConverted(converted, currencyCode: targetCode)
     }
 
-    private func close() {
-        onClose()
-        dismiss()
-    }
-
     // MARK: - Layout helpers
 
     private func stackOffset(for index: Int, selectedID: String?, notes: [Banknote]) -> CGFloat {
         guard let selectedID, let selectedIndex = notes.firstIndex(where: { $0.id == selectedID }) else {
-            return CGFloat(index) * peekHeight
+            return CGFloat(index) * collapsedNoteHeight
         }
-        if index < selectedIndex {
-            return CGFloat(index) * peekHeight
+        if index <= selectedIndex {
+            return CGFloat(index) * collapsedNoteHeight
         }
-        if index == selectedIndex {
-            return CGFloat(index) * peekHeight
-        }
-        return CGFloat(selectedIndex) * peekHeight + noteHeight + CGFloat(index - selectedIndex - 1) * 10 + 12
+        return CGFloat(selectedIndex) * collapsedNoteHeight
+            + noteHeight
+            + CGFloat(index - selectedIndex - 1) * collapsedNoteHeight
+            + 8
     }
 
-    private func stackHeight(noteCount: Int) -> CGFloat {
-        guard noteCount > 0 else { return noteHeight }
-        return CGFloat(max(noteCount - 1, 0)) * peekHeight + noteHeight + 16
+    private func stackHeight(selectedID: String?, notes: [Banknote]) -> CGFloat {
+        guard !notes.isEmpty else { return noteHeight }
+        var maxExtent: CGFloat = 0
+        for (index, note) in notes.enumerated() {
+            let isSelected = note.id == (selectedID ?? notes.last?.id)
+            let height = isSelected ? noteHeight : collapsedNoteHeight + 28
+            let extent = stackOffset(for: index, selectedID: selectedID, notes: notes) + height
+            maxExtent = max(maxExtent, extent)
+        }
+        return maxExtent + 8
     }
 
     private func iconButton(
@@ -532,12 +568,13 @@ struct BanknoteStackView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .contentShape(Circle())
         }
         .buttonStyle(TiloPressableButtonStyle())
-        .background(
+        .glassEffect(.regular.interactive(), in: .circle)
+        .overlay(
             Circle()
-                .glassEffect()
+                .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
         )
         .accessibilityLabel(label)
         .accessibilityHint(hint)
@@ -549,14 +586,6 @@ struct BanknoteStackView: View {
             return "\(denomination) banknote, \(converted)"
         }
         return "\(denomination) banknote"
-    }
-
-    private func focusAccessibilityLabel(_ note: Banknote) -> String {
-        let denomination = BanknoteCatalog.formatDenomination(note.denomination, currencyCode: note.currencyCode)
-        if let converted = convertedByNoteID[note.id] {
-            return "\(denomination), converted to \(BanknoteCatalog.formatConverted(converted, currencyCode: targetCode))"
-        }
-        return denomination
     }
 }
 
@@ -572,11 +601,16 @@ private struct BanknoteCard: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(primary)
+                .fill(
+                    LinearGradient(
+                        colors: [primary, secondary],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
 
-            BanknoteMicroAccent(tint: secondary)
+            BanknoteGuilloche(ink: ink)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .opacity(0.55)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 8) {
@@ -585,9 +619,11 @@ private struct BanknoteCard: View {
                         .font(.caption.weight(.bold))
                         .tracking(1.1)
                     Spacer()
-                    Text(BanknoteCatalog.formatDenomination(note.denomination, currencyCode: note.currencyCode))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
+                    if !isFocused {
+                        Text(BanknoteCatalog.formatDenomination(note.denomination, currencyCode: note.currencyCode))
+                            .font(.title3.weight(.bold))
+                            .monospacedDigit()
+                    }
                 }
 
                 if isFocused {
@@ -611,35 +647,31 @@ private struct BanknoteCard: View {
             .padding(16)
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(isFocused ? 0.28 : 0.12), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(ink.opacity(0.28), lineWidth: 0.6)
+                .padding(8)
         )
         .shadow(color: Color.black.opacity(isFocused ? 0.28 : 0.16), radius: isFocused ? 14 : 6, x: 0, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
-private struct BanknoteMicroAccent: View {
-    let tint: Color
+private struct BanknoteGuilloche: View {
+    let ink: Color
 
     var body: some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
             let height = geometry.size.height
-            Path { path in
-                path.move(to: CGPoint(x: width * 0.62, y: 0))
-                path.addLine(to: CGPoint(x: width, y: 0))
-                path.addLine(to: CGPoint(x: width, y: height))
-                path.addLine(to: CGPoint(x: width * 0.78, y: height))
-                path.closeSubpath()
+            let centre = CGPoint(x: geometry.size.width * 0.78, y: height * 0.52)
+            let base = max(height * 0.18, 10)
+            ZStack {
+                ForEach(0..<4, id: \.self) { ring in
+                    Circle()
+                        .stroke(ink.opacity(0.10), lineWidth: 1)
+                        .frame(width: base + CGFloat(ring) * height * 0.16, height: base + CGFloat(ring) * height * 0.16)
+                        .position(centre)
+                }
             }
-            .fill(tint)
-
-            Path { path in
-                path.addEllipse(in: CGRect(x: width * 0.70, y: height * 0.18, width: 46, height: 46))
-                path.addEllipse(in: CGRect(x: width * 0.78, y: height * 0.48, width: 28, height: 28))
-            }
-            .stroke(Color.white.opacity(0.18), lineWidth: 1)
         }
         .allowsHitTesting(false)
     }

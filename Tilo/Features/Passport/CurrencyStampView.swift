@@ -635,13 +635,13 @@ struct PerforatedStampShape: Shape {
 
             let startAngle = Angle(radians: Double(atan2(notchStart.y - centre.y, notchStart.x - centre.x)))
             let endAngle = Angle(radians: Double(atan2(notchEnd.y - centre.y, notchEnd.x - centre.x)))
-            // Clockwise perimeter + inward bulge is the counter-clockwise semicircle.
+            // SwiftUI Y-down: clockwise semicircles cut inward along a clockwise perimeter.
             path.addArc(
                 center: centre,
                 radius: radius,
                 startAngle: startAngle,
                 endAngle: endAngle,
-                clockwise: false
+                clockwise: true
             )
             path.addLine(to: notchEnd)
         }

@@ -135,7 +135,6 @@ struct SettingsView: View {
         }
         .padding(18)
         .background(glassCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var earlyAdopterCard: some View {
@@ -165,7 +164,6 @@ struct SettingsView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(glassCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var glassCardBackground: some View {

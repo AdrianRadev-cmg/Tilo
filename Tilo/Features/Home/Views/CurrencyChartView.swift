@@ -110,6 +110,8 @@ struct CurrencyChartView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .allowsHitTesting(entitlements.isPro)
+        .accessibilityHidden(!entitlements.isPro)
         .background(chartCardBackground)
         .overlay(chartCardHighlight)
         .overlay {

@@ -27,19 +27,13 @@ struct TiloProPaywallView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Capsule()
-                .fill(Color.white.opacity(0.22))
-                .frame(width: 36, height: 5)
-                .padding(.top, 10)
-                .padding(.bottom, 18)
-                .accessibilityHidden(true)
-
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 28) {
                     header
                     featureList
                 }
                 .padding(.horizontal, 24)
+                .padding(.top, 28)
                 .padding(.bottom, 16)
             }
 
@@ -94,7 +88,6 @@ struct TiloProPaywallView: View {
         }
         .padding(18)
         .background(glassCardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 
     @ViewBuilder
@@ -142,55 +135,86 @@ struct TiloProPaywallView: View {
 
     private var actions: some View {
         VStack(spacing: 14) {
-            Button {
-                let generator = UIImpactFeedbackGenerator(style: .medium)
-                generator.impactOccurred()
-                Task { await purchase() }
-            } label: {
-                ZStack {
-                    Text("Unlock Tilo Pro — \(entitlements.displayPrice)")
+            if entitlements.isPro {
+                Text("Tilo Pro is unlocked")
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+
+                Button {
+                    let generator = UIImpactFeedbackGenerator(style: .light)
+                    generator.impactOccurred()
+                    close()
+                } label: {
+                    Text("Done")
                         .font(.body.weight(.semibold))
                         .foregroundColor(.white)
-                        .multilineTextAlignment(.center)
-                        .opacity(entitlements.isPurchasing ? 0 : 1)
-
-                    if entitlements.isPurchasing {
-                        ProgressView()
-                            .tint(.white)
-                    }
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14)
+                                .fill(TiloPurpleCTA.gradient)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+                        )
                 }
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(TiloPurpleCTA.gradient)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(entitlements.isPurchasing || entitlements.isRestoring)
-            .accessibilityLabel("Unlock Tilo Pro — \(entitlements.displayPrice)")
-            .accessibilityHint("Double tap to buy Tilo Pro with a one-time payment")
+                .buttonStyle(.plain)
+                .accessibilityLabel("Done")
+            } else {
+                Button {
+                    let generator = UIImpactFeedbackGenerator(style: .medium)
+                    generator.impactOccurred()
+                    Task { await purchase() }
+                } label: {
+                    ZStack {
+                        Text("Unlock Tilo Pro — \(entitlements.displayPrice)")
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                            .opacity(entitlements.isPurchasing ? 0 : 1)
 
-            secondaryActions
+                        if entitlements.isPurchasing {
+                            ProgressView()
+                                .tint(.white)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14)
+                            .fill(TiloPurpleCTA.gradient)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(entitlements.isPurchasing || entitlements.isRestoring)
+                .accessibilityLabel("Unlock Tilo Pro — \(entitlements.displayPrice)")
+                .accessibilityHint("Double tap to buy Tilo Pro with a one-time payment")
 
-            if let message = entitlements.lastErrorMessage {
-                Text(message)
+                secondaryActions
+
+                if let message = entitlements.lastErrorMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(Color.white.opacity(0.6))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+
+                Text("One-time payment. Works offline. No account required.")
                     .font(.caption)
-                    .foregroundColor(Color.white.opacity(0.6))
+                    .foregroundColor(.white.opacity(0.62))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
-
-            Text("One-time payment. Works offline. No account required.")
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.45))
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
         }
     }
 

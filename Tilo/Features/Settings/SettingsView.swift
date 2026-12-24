@@ -11,10 +11,21 @@ import StoreKit
 struct SettingsView: View {
     var onOpenConvert: () -> Void = {}
     var onConvertCurrency: (String) -> Void = { _ in }
+    var landingSourceCode: String = "GBP"
+    var landingTargetCode: String = "JPY"
+    var landingSourceSymbol: String = "£"
+    var landingTargetSymbol: String = "¥"
+    var landingDestinationLabel: String = "Japan"
+    var landingRate: Double = 0
+    var landingIsOffline: Bool = false
+    var landingCardFeePercent: Double = 0
+    var onLandingDetectedCurrency: (String) -> Void = { _ in }
 
     @State private var entitlements = ProEntitlementManager.shared
     @State private var passport = CurrencyPassportStore.shared
+    @State private var landingMode = LandingModeManager.shared
     @State private var showPassport = false
+    @State private var showLandingMode = false
     @Environment(\.openURL) private var openURL
     @Environment(\.requestReview) private var requestReview
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -45,6 +56,13 @@ struct SettingsView: View {
                             showPassport = true
                         }
 
+                        LandingModeEntryCard(
+                            isActive: landingMode.isActive,
+                            pairLabel: landingMode.activePairLabel
+                        ) {
+                            showLandingMode = true
+                        }
+
                         AppIconPickerView()
                     }
                     .padding(.horizontal, max(16, geometry.size.width * 0.04))
@@ -64,6 +82,26 @@ struct SettingsView: View {
                     onConvertCurrency(code)
                 },
                 onClose: { showPassport = false }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .accessibilityAddTraits(.isModal)
+        }
+        .sheet(isPresented: $showLandingMode) {
+            LandingModeSheet(
+                sourceCode: landingSourceCode,
+                targetCode: landingTargetCode,
+                sourceSymbol: landingSourceSymbol,
+                targetSymbol: landingTargetSymbol,
+                destinationLabel: landingDestinationLabel,
+                rate: landingRate,
+                isOffline: landingIsOffline,
+                cardFeePercent: landingCardFeePercent,
+                onClose: { showLandingMode = false },
+                onDetectedCurrency: { code in
+                    showLandingMode = false
+                    onLandingDetectedCurrency(code)
+                }
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)

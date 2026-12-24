@@ -170,6 +170,8 @@ struct HomeView: View {
     @State private var showTerminalCheck: Bool = false
     @State private var passport = CurrencyPassportStore.shared
     @State private var cardFeeSettings = CardFeeSettings.shared
+    @State private var landingMode = LandingModeManager.shared
+    @State private var showLandingMode = false
     @State private var stampToastCode: String?
     @State private var stampToastGeneration = 0
     
@@ -221,6 +223,35 @@ struct HomeView: View {
         
         // Reload widget timeline
         WidgetCenter.shared.reloadTimelines(ofKind: "TiloWidget")
+
+        refreshLandingModeIfNeeded()
+    }
+
+    private func refreshLandingModeIfNeeded() {
+        Task {
+            await landingMode.refreshIfActive(
+                sourceCode: fromCurrencyCode,
+                targetCode: toCurrencyCode,
+                sourceSymbol: getCurrencySymbol(for: fromCurrencyCode),
+                targetSymbol: getCurrencySymbol(for: toCurrencyCode),
+                destinationLabel: toCurrencyName,
+                rate: exchangeRate,
+                isOffline: !networkMonitor.isConnected,
+                cardFeePercent: cardFeeSettings.feePercent
+            )
+        }
+    }
+
+    private func applyDetectedLandingCurrency(_ code: String) {
+        guard let currency = Currency.mockData.first(where: { $0.code == code }) else { return }
+        toCurrencyCode = currency.code
+        toCurrencyName = currency.name
+        toFlagEmoji = currency.flag
+        selectedTab = 0
+        saveCurrencyState()
+        Task {
+            await updateConversion()
+        }
     }
     
     // MARK: - App Store Review Prompt
@@ -1072,6 +1103,13 @@ struct HomeView: View {
                         .allowsHitTesting(false)
                 }
             }
+            .overlay(alignment: .top) {
+                if landingMode.isActive && stampToastCode == nil {
+                    landingModeLivePill
+                        .padding(.top, 56)
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+            }
             .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.86), value: stampToastCode)
             .tabItem {
                 Image(systemName: "arrow.left.arrow.right.circle.fill")
@@ -1085,6 +1123,7 @@ struct HomeView: View {
             .onAppear {
                 checkForReviewPrompt()
                 refreshWidgetNudgeVisibility()
+                landingMode.handleAppBecameActive()
             }
             .sheet(isPresented: $showWidgetGuide) {
                 WidgetGuideView()
@@ -1131,6 +1170,26 @@ struct HomeView: View {
                 .presentationDragIndicator(.visible)
                 .accessibilityAddTraits(.isModal)
             }
+            .sheet(isPresented: $showLandingMode) {
+                LandingModeSheet(
+                    sourceCode: fromCurrencyCode,
+                    targetCode: toCurrencyCode,
+                    sourceSymbol: getCurrencySymbol(for: fromCurrencyCode),
+                    targetSymbol: getCurrencySymbol(for: toCurrencyCode),
+                    destinationLabel: toCurrencyName,
+                    rate: exchangeRate,
+                    isOffline: !networkMonitor.isConnected,
+                    cardFeePercent: cardFeeSettings.feePercent,
+                    onClose: { showLandingMode = false },
+                    onDetectedCurrency: { code in
+                        showLandingMode = false
+                        applyDetectedLandingCurrency(code)
+                    }
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .accessibilityAddTraits(.isModal)
+            }
             .onChange(of: cardFeeSettings.includeFeeInMainConverter) { _, _ in
                 refreshConversionForFeeChange()
             }
@@ -1143,6 +1202,12 @@ struct HomeView: View {
                 if cardFeeSettings.includeFeeInMainConverter {
                     refreshConversionForFeeChange()
                 }
+            }
+            .onChange(of: cardFeeSettings.feePercent) { _, _ in
+                refreshLandingModeIfNeeded()
+            }
+            .onChange(of: networkMonitor.isConnected) { _, _ in
+                refreshLandingModeIfNeeded()
             }
             
             MultiCurrencyView()
@@ -1172,7 +1237,16 @@ struct HomeView: View {
                 onConvertCurrency: { code in
                     passport.requestConvert(to: code)
                     applyPassportConvertRequest()
-                }
+                },
+                landingSourceCode: fromCurrencyCode,
+                landingTargetCode: toCurrencyCode,
+                landingSourceSymbol: getCurrencySymbol(for: fromCurrencyCode),
+                landingTargetSymbol: getCurrencySymbol(for: toCurrencyCode),
+                landingDestinationLabel: toCurrencyName,
+                landingRate: exchangeRate,
+                landingIsOffline: !networkMonitor.isConnected,
+                landingCardFeePercent: cardFeeSettings.feePercent,
+                onLandingDetectedCurrency: applyDetectedLandingCurrency
             )
                 .tabItem {
                     Image(systemName: "gearshape.fill")
@@ -1219,6 +1293,29 @@ struct HomeView: View {
             )
             .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel("Stamped · \(code)")
+    }
+
+    private var landingModeLivePill: some View {
+        Button {
+            showLandingMode = true
+        } label: {
+            Text("Live · Landing Mode")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+                .background(
+                    Color.clear
+                        .glassEffect(
+                            .regular.interactive().tint(Color.white.opacity(0.10)),
+                            in: .capsule
+                        )
+                )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Live, Landing Mode, \(landingMode.activePairLabel)")
+        .accessibilityHint("Double tap to inspect or end Landing Mode")
     }
 }
 

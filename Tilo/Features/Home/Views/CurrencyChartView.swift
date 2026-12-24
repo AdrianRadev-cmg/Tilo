@@ -22,8 +22,8 @@ final class CurrencyChartViewModel: ObservableObject {
     @Published private(set) var loadState: ChartLoadState = .loading
     @Published private(set) var lastUpdated: Date?
 
-    private var fromCurrency: String
-    private var toCurrency: String
+    private let fromCurrency: String
+    private let toCurrency: String
     private let exchangeService = ExchangeRateService.shared
 
     init(fromCurrency: String, toCurrency: String) {
@@ -40,6 +40,8 @@ final class CurrencyChartViewModel: ObservableObject {
             to: toCurrency,
             timeframe: timeframe
         )
+
+        guard !Task.isCancelled else { return }
 
         switch outcome {
         case .rates(let historicalData):
@@ -70,10 +72,6 @@ final class CurrencyChartViewModel: ObservableObject {
         rates.map(\.rate).min() ?? 0.0
     }
 
-    var startRate: Double {
-        rates.first?.rate ?? 0.0
-    }
-
     func periodChange(to selected: ExchangeRate?) -> (absolute: Double, percent: Double)? {
         guard let first = rates.first else { return nil }
         let endRate = selected?.rate ?? rates.last?.rate
@@ -82,28 +80,21 @@ final class CurrencyChartViewModel: ObservableObject {
         let percent = (absolute / first.rate) * 100
         return (absolute, percent)
     }
-
-    func updateCurrencies(from: String, to: String) {
-        self.fromCurrency = from
-        self.toCurrency = to
-        rates = []
-        lastUpdated = nil
-        loadState = .loading
-    }
 }
 
 // MARK: - View
 struct CurrencyChartView: View {
-    @State private var fromCurrencyCode: String
-    @State private var toCurrencyCode: String
+    private let fromCurrencyCode: String
+    private let toCurrencyCode: String
     @State private var selectedRange: HistoricalTimeframe = .oneMonth
     @State private var selectedRate: ExchangeRate? = nil
     @StateObject private var viewModel: CurrencyChartViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(fromCurrency: String, toCurrency: String) {
         debugLog("🔄 CurrencyChartView init: \(fromCurrency) → \(toCurrency)")
-        self._fromCurrencyCode = State(initialValue: fromCurrency)
-        self._toCurrencyCode = State(initialValue: toCurrency)
+        self.fromCurrencyCode = fromCurrency
+        self.toCurrencyCode = toCurrency
         self._viewModel = StateObject(wrappedValue: CurrencyChartViewModel(
             fromCurrency: fromCurrency,
             toCurrency: toCurrency
@@ -120,8 +111,8 @@ struct CurrencyChartView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(chartCardBackground)
         .overlay(chartCardHighlight)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .task {
+        .task(id: selectedRange) {
+            selectedRate = nil
             await viewModel.fetchRates(for: selectedRange)
         }
         .onChange(of: selectedRate) { oldValue, newValue in
@@ -130,26 +121,6 @@ struct CurrencyChartView: View {
                     "from_currency": fromCurrencyCode,
                     "to_currency": toCurrencyCode
                 ])
-            }
-        }
-        .onChange(of: selectedRange) { _, newValue in
-            selectedRate = nil
-            Task {
-                await viewModel.fetchRates(for: newValue)
-            }
-        }
-        .onChange(of: fromCurrencyCode) { _, newValue in
-            viewModel.updateCurrencies(from: newValue, to: toCurrencyCode)
-            selectedRate = nil
-            Task {
-                await viewModel.fetchRates(for: selectedRange)
-            }
-        }
-        .onChange(of: toCurrencyCode) { _, newValue in
-            viewModel.updateCurrencies(from: fromCurrencyCode, to: newValue)
-            selectedRate = nil
-            Task {
-                await viewModel.fetchRates(for: selectedRange)
             }
         }
         .sensoryFeedback(.selection, trigger: selectedRate?.date)
@@ -186,20 +157,7 @@ struct CurrencyChartView: View {
     @ViewBuilder
     private var headerView: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(headerRateText)
-                    .font(.title3.weight(.semibold))
-                    .foregroundColor(Color("grey100"))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-
-                if viewModel.loadState == .loaded, let change = viewModel.periodChange(to: selectedRate) {
-                    changePill(change)
-                }
-            }
+            rateAndChangeRow
 
             HStack(spacing: 6) {
                 Text(headerDateText)
@@ -221,20 +179,52 @@ struct CurrencyChartView: View {
         .accessibilityLabel(headerAccessibilityLabel)
     }
 
+    @ViewBuilder
+    private var rateAndChangeRow: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                rateHeaderText
+                changePillIfNeeded
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                rateHeaderText
+                Spacer(minLength: 8)
+                changePillIfNeeded
+            }
+        }
+    }
+
+    private var rateHeaderText: some View {
+        Text(headerRateText)
+            .font(.title3.weight(.semibold))
+            .foregroundColor(Color("grey100"))
+            .monospacedDigit()
+            .minimumScaleFactor(0.7)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+    }
+
+    @ViewBuilder
+    private var changePillIfNeeded: some View {
+        if viewModel.loadState == .loaded, let change = viewModel.periodChange(to: selectedRate) {
+            changePill(change)
+        }
+    }
+
     private var headerRateText: String {
         let rate = selectedRate?.rate ?? viewModel.currentRate
         guard rate > 0 else {
             return "1 \(fromCurrencyCode) = — \(toCurrencyCode)"
         }
-        return "1 \(fromCurrencyCode) = \(formatRate(rate)) \(toCurrencyCode)"
+        return "1 \(fromCurrencyCode) = \(Self.formatRate(rate)) \(toCurrencyCode)"
     }
 
     private var headerDateText: String {
         if let selected = selectedRate {
-            return formatLongDate(selected.date)
+            return Self.formatLongDate(selected.date)
         }
         if let last = viewModel.rates.last?.date {
-            return formatLongDate(last)
+            return Self.formatLongDate(last)
         }
         return "ECB reference rates"
     }
@@ -255,79 +245,67 @@ struct CurrencyChartView: View {
     }
 
     private func changePill(_ change: (absolute: Double, percent: Double)) -> some View {
-        let isPositive = change.percent > 0.0005
-        let isNegative = change.percent < -0.0005
+        let isZero = abs(change.percent) < Self.changeZeroThreshold
+        let isPositive = change.percent >= Self.changeZeroThreshold
+        let isNegative = change.percent <= -Self.changeZeroThreshold
         let colour: Color = {
             if isPositive { return Color(red: 0.35, green: 0.82, blue: 0.52) }
             if isNegative { return Color(red: 0.95, green: 0.42, blue: 0.42) }
             return Color.white.opacity(0.7)
         }()
 
-        return Text(changePillText(change))
-            .font(.caption.weight(.semibold))
-            .monospacedDigit()
-            .foregroundColor(colour)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                Capsule()
-                    .fill(colour.opacity(0.14))
-            )
-            .overlay(
-                Capsule()
-                    .stroke(colour.opacity(0.22), lineWidth: 0.5)
-            )
-            .accessibilityLabel(changeAccessibilityText(change))
-    }
-
-    private func changePillText(_ change: (absolute: Double, percent: Double)) -> String {
-        let sign = change.percent > 0 ? "+" : ""
-        return "\(sign)\(String(format: "%.1f", change.percent))%"
-    }
-
-    private func changeAccessibilityText(_ change: (absolute: Double, percent: Double)) -> String {
-        let direction: String
-        if change.percent > 0.0005 {
-            direction = "up"
-        } else if change.percent < -0.0005 {
-            direction = "down"
-        } else {
-            direction = "unchanged"
-        }
-        return "\(direction) \(String(format: "%.1f", abs(change.percent))) percent over the selected period"
-    }
-
-    private var timeframeSelector: some View {
-        HStack(spacing: 4) {
-            ForEach(HistoricalTimeframe.allCases) { timeframe in
-                Button {
-                    selectedRange = timeframe
-                } label: {
-                    Text(timeframe.rawValue)
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(selectedRange == timeframe ? .white : Color.white.opacity(0.55))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
-                        .background(
-                            Capsule()
-                                .fill(selectedRange == timeframe ? Color.white.opacity(0.16) : Color.clear)
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(timeframe.accessibilityLabel)
-                .accessibilityAddTraits(selectedRange == timeframe ? .isSelected : [])
+        return HStack(spacing: 3) {
+            if isPositive {
+                Image(systemName: "arrow.up.right")
+                    .imageScale(.small)
+            } else if isNegative {
+                Image(systemName: "arrow.down.right")
+                    .imageScale(.small)
             }
+
+            Text(changePillText(change, isZero: isZero))
+                .monospacedDigit()
         }
-        .padding(4)
+        .font(.caption.weight(.semibold))
+        .foregroundColor(colour)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .background(
             Capsule()
-                .glassEffect(in: .capsule)
+                .fill(colour.opacity(0.14))
         )
         .overlay(
             Capsule()
-                .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                .stroke(colour.opacity(0.22), lineWidth: 0.5)
         )
-        .accessibilityElement(children: .contain)
+        .accessibilityLabel(changeAccessibilityText(change))
+    }
+
+    private func changePillText(_ change: (absolute: Double, percent: Double), isZero: Bool) -> String {
+        if isZero {
+            return "0.00%"
+        }
+        let sign = change.percent > 0 ? "+" : ""
+        return "\(sign)\(String(format: "%.2f", change.percent))%"
+    }
+
+    private func changeAccessibilityText(_ change: (absolute: Double, percent: Double)) -> String {
+        if abs(change.percent) < Self.changeZeroThreshold {
+            return "unchanged over the selected period"
+        }
+        let direction = change.percent > 0 ? "up" : "down"
+        return "\(direction) \(String(format: "%.2f", abs(change.percent))) percent over the selected period"
+    }
+
+    private var timeframeSelector: some View {
+        Picker("Rate history timeframe", selection: $selectedRange) {
+            ForEach(HistoricalTimeframe.allCases) { timeframe in
+                Text(timeframe.rawValue)
+                    .tag(timeframe)
+                    .accessibilityLabel(timeframe.accessibilityLabel)
+            }
+        }
+        .pickerStyle(.segmented)
         .accessibilityLabel("Rate history timeframe")
     }
 
@@ -400,23 +378,30 @@ struct CurrencyChartView: View {
         .frame(maxWidth: .infinity)
         .frame(minHeight: 180)
         .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
-    private func formatRate(_ rate: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 4
-        formatter.maximumFractionDigits = 4
-        return formatter.string(from: NSNumber(value: rate)) ?? String(format: "%.4f", rate)
-    }
+    private static let changeZeroThreshold = 0.005
+    private static let gbLocale = Locale(identifier: "en_GB")
 
-    private func formatLongDate(_ date: Date) -> String {
+    private static let longDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
+        formatter.locale = gbLocale
         formatter.dateFormat = "d MMM yyyy"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    static func formatRate(_ rate: Double) -> String {
+        let digits = abs(rate) >= 100 ? 2 : 4
+        return rate.formatted(
+            .number
+                .precision(.fractionLength(digits))
+                .locale(gbLocale)
+        )
+    }
+
+    static func formatLongDate(_ date: Date) -> String {
+        longDateFormatter.string(from: date)
     }
 }
 
@@ -427,6 +412,8 @@ struct CurrencyLineChart: View {
     let highRate: Double
     let lowRate: Double
     let timeframe: HistoricalTimeframe
+
+    @State private var rawSelectedDate: Date?
 
     private var yDomain: ClosedRange<Double> {
         let padding = max((highRate - lowRate) * 0.08, highRate * 0.002)
@@ -439,115 +426,96 @@ struct CurrencyLineChart: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Chart {
-                ForEach(rates) { rate in
-                    AreaMark(
-                        x: .value("Date", rate.date),
-                        yStart: .value("Low", yDomain.lowerBound),
-                        yEnd: .value("Rate", rate.rate)
+        Chart {
+            ForEach(rates) { rate in
+                AreaMark(
+                    x: .value("Date", rate.date),
+                    yStart: .value("Low", yDomain.lowerBound),
+                    yEnd: .value("Rate", rate.rate)
+                )
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.22),
+                            Color.white.opacity(0.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.22),
-                                Color.white.opacity(0.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .interpolationMethod(.catmullRom)
+                )
+                .interpolationMethod(.catmullRom)
 
-                    LineMark(
-                        x: .value("Date", rate.date),
-                        y: .value("Rate", rate.rate)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(Color.white.opacity(0.92))
-                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                }
+                LineMark(
+                    x: .value("Date", rate.date),
+                    y: .value("Rate", rate.rate)
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(Color.white.opacity(0.92))
+                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
 
-                if let selected = selectedRate ?? rates.last {
-                    RuleMark(x: .value("Date", selected.date))
-                        .foregroundStyle(Color.white.opacity(selectedRate == nil ? 0.0 : 0.28))
-                        .lineStyle(StrokeStyle(lineWidth: 1))
+            if let selected = selectedRate ?? rates.last {
+                RuleMark(x: .value("Date", selected.date))
+                    .foregroundStyle(Color.white.opacity(selectedRate == nil ? 0.0 : 0.28))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
 
-                    PointMark(
-                        x: .value("Date", selected.date),
-                        y: .value("Rate", selected.rate)
-                    )
-                    .symbol {
-                        ZStack {
-                            Circle()
-                                .fill(Color.white.opacity(0.28))
-                                .frame(width: 22, height: 22)
-                            Circle()
-                                .fill(Color.white)
-                                .frame(width: 8, height: 8)
-                        }
+                PointMark(
+                    x: .value("Date", selected.date),
+                    y: .value("Rate", selected.rate)
+                )
+                .symbol {
+                    ZStack {
+                        Circle()
+                            .fill(Color.white.opacity(0.28))
+                            .frame(width: 22, height: 22)
+                        Circle()
+                            .fill(Color.white)
+                            .frame(width: 8, height: 8)
                     }
                 }
-            }
-            .chartYScale(domain: yDomain)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
-                    AxisGridLine()
-                        .foregroundStyle(Color.white.opacity(0.08))
-                    AxisValueLabel {
-                        if let rate = value.as(Double.self) {
-                            Text(axisRateLabel(rate))
-                                .foregroundStyle(Color.white.opacity(0.45))
-                                .font(.caption2)
-                        }
-                    }
-                }
-            }
-            .chartXAxis {
-                AxisMarks(values: xAxisDates) { value in
-                    AxisGridLine()
-                        .foregroundStyle(Color.clear)
-                    AxisValueLabel {
-                        if let date = value.as(Date.self) {
-                            Text(axisDateLabel(date))
-                                .foregroundStyle(Color.white.opacity(0.45))
-                                .font(.caption2)
-                        }
-                    }
-                }
-            }
-            .chartOverlay { proxy in
-                GeometryReader { geometry in
-                    Rectangle()
-                        .fill(Color.clear)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { drag in
-                                    guard let plotFrame = proxy.plotFrame else { return }
-                                    let x = drag.location.x - geometry[plotFrame].origin.x
-                                    guard x >= 0, x <= geometry[plotFrame].width else { return }
-                                    if let date = proxy.value(atX: x, as: Date.self),
-                                       let closest = rates.min(by: {
-                                           abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date))
-                                       }) {
-                                        selectedRate = closest
-                                    }
-                                }
-                                .onEnded { _ in
-                                    selectedRate = nil
-                                }
-                        )
-                }
-            }
-            .frame(height: 180)
-            .chartPlotStyle { plotArea in
-                plotArea.background(Color.clear)
             }
         }
-        .accessibilityElement(children: .ignore)
+        .chartYScale(domain: yDomain)
+        .chartXSelection(value: $rawSelectedDate)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                AxisGridLine()
+                    .foregroundStyle(Color.white.opacity(0.08))
+                AxisValueLabel {
+                    if let rate = value.as(Double.self) {
+                        Text(Self.axisRateLabel(rate))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                            .font(.caption2)
+                            .monospacedDigit()
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: xAxisDates) { value in
+                AxisGridLine()
+                    .foregroundStyle(Color.clear)
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(axisDateLabel(date))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                            .font(.caption2)
+                    }
+                }
+            }
+        }
+        .frame(height: 180)
+        .chartPlotStyle { plotArea in
+            plotArea.background(Color.clear)
+        }
+        .onChange(of: rawSelectedDate) { _, newDate in
+            snapSelection(to: newDate)
+        }
+        .onChange(of: rates) { _, _ in
+            rawSelectedDate = nil
+            selectedRate = nil
+        }
         .accessibilityLabel(chartAccessibilityLabel)
-        .accessibilityHint("Drag horizontally to explore rates on different dates")
     }
 
     private var xAxisDates: [Date] {
@@ -555,29 +523,50 @@ struct CurrencyLineChart: View {
     }
 
     private var chartAccessibilityLabel: String {
-        let high = String(format: "%.4f", highRate)
-        let low = String(format: "%.4f", lowRate)
+        let high = CurrencyChartView.formatRate(highRate)
+        let low = CurrencyChartView.formatRate(lowRate)
         return "Exchange rate chart for the past \(timeframe.accessibilityLabel.lowercased()). High \(high), low \(low)."
     }
 
-    private func axisRateLabel(_ rate: Double) -> String {
-        if rate >= 100 {
-            return String(format: "%.1f", rate)
+    private func snapSelection(to date: Date?) {
+        guard let date else {
+            selectedRate = nil
+            return
         }
-        return String(format: "%.3f", rate)
+
+        selectedRate = rates.min(by: {
+            abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date))
+        })
+    }
+
+    private static func axisRateLabel(_ rate: Double) -> String {
+        CurrencyChartView.formatRate(rate)
     }
 
     private func axisDateLabel(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
         switch timeframe {
         case .oneWeek, .oneMonth:
-            formatter.dateFormat = "d MMM"
+            return Self.shortDateFormatter.string(from: date)
         case .threeMonths, .oneYear:
-            formatter.dateFormat = "MMM yyyy"
+            return Self.monthYearFormatter.string(from: date)
         }
-        return formatter.string(from: date)
     }
+
+    private static let gbLocale = Locale(identifier: "en_GB")
+
+    private static let shortDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = gbLocale
+        formatter.dateFormat = "d MMM"
+        return formatter
+    }()
+
+    private static let monthYearFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = gbLocale
+        formatter.dateFormat = "MMM yyyy"
+        return formatter
+    }()
 }
 
 #Preview(traits: .sizeThatFitsLayout) {

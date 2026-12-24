@@ -35,8 +35,7 @@ struct PriceOCRObservation: Equatable, Sendable {
 /// A ranked monetary candidate extracted from OCR.
 struct ParsedPriceCandidate: Equatable, Identifiable, Sendable {
     var id: String {
-        let box = boundingBox.map { "\($0.x),\($0.y),\($0.width),\($0.height)" } ?? "none"
-        return "\(amount)-\(rawText)-\(box)"
+        String(format: "%.2f", amount) + (currencyHint ?? "")
     }
 
     let amount: Double

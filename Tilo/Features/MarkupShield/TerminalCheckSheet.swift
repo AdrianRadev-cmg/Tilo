@@ -24,8 +24,8 @@ struct TerminalCheckSheet: View {
     @State private var customFeeText = ""
     @State private var midMarketRate: Double = 0
     @State private var isLoadingRate = false
-    @State private var verdictTick = 0
     @State private var lastTrackedEvaluationKey: String?
+    @State private var showCustomFeeClampCue = false
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
@@ -34,7 +34,15 @@ struct TerminalCheckSheet: View {
         case customFee
     }
 
+    private enum VerdictCategory: Equatable {
+        case payInLocal
+        case fairRate
+        case terminalCheaper
+        case unavailable
+    }
+
     private let mint = Color(red: 124 / 255, green: 199 / 255, blue: 164 / 255)
+    private let markupAccent = Color(red: 0.89, green: 0.58, blue: 0.38)
 
     private var localAmount: Double {
         MarkupShieldFormat.parseAmount(localAmountText) ?? 0
@@ -53,8 +61,21 @@ struct TerminalCheckSheet: View {
         )
     }
 
-    private var verdictAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86)
+    private var verdictCategory: VerdictCategory {
+        switch evaluation.verdict {
+        case .payInLocal:
+            return .payInLocal
+        case .fairRate:
+            return .fairRate
+        case .terminalCheaper:
+            return .terminalCheaper
+        case .unavailable:
+            return .unavailable
+        }
+    }
+
+    private var verdictAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.36, dampingFraction: 0.86)
     }
 
     private var includeFeeBinding: Binding<Bool> {
@@ -72,9 +93,10 @@ struct TerminalCheckSheet: View {
                     topBar
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 16) {
-                            feeSelectorCard
+                            feePresetBar
                             terminalCheckCard
                             verdictCard
+                            includeFeeToggle
                         }
                         .padding(.bottom, 12)
                     }
@@ -101,16 +123,18 @@ struct TerminalCheckSheet: View {
         .preferredColorScheme(.dark)
         .environment(\.locale, MarkupShieldFormat.locale)
         .accessibilityAddTraits(.isModal)
-        .sensoryFeedback(.selection, trigger: verdictTick)
+        .sensoryFeedback(.selection, trigger: verdictCategory)
         .onAppear {
             seedFields()
         }
         .task {
             await refreshRate()
         }
-        .onChange(of: evaluation.verdict) { _, _ in
-            verdictTick += 1
-            trackEvaluationIfNeeded()
+        .onChange(of: focusedField) { oldValue, newValue in
+            if oldValue != nil && newValue == nil {
+                commitCustomFeeIfNeeded()
+                trackEvaluationIfNeeded()
+            }
         }
         .onChange(of: settings.preset) { oldValue, newValue in
             guard oldValue != newValue else { return }
@@ -119,10 +143,8 @@ struct TerminalCheckSheet: View {
                 feePercent: settings.feePercent
             )
         }
-        .transaction { transaction in
-            if reduceMotion {
-                transaction.animation = nil
-            }
+        .onDisappear {
+            trackEvaluationIfNeeded()
         }
     }
 
@@ -179,28 +201,17 @@ struct TerminalCheckSheet: View {
         }
     }
 
-    // MARK: - Fee selector
+    // MARK: - Fee presets
 
-    private var feeSelectorCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Your card fee")
-                .font(.headline)
-                .foregroundColor(.white)
-
-            Text("Tilo uses this fee when it compares a terminal quote with paying in local currency.")
-                .font(.subheadline)
-                .foregroundColor(.white.opacity(0.68))
-                .fixedSize(horizontal: false, vertical: true)
-
+    private var feePresetBar: some View {
+        VStack(alignment: .leading, spacing: 10) {
             presetPicker
 
             if settings.preset == .custom {
                 customFeeField
             }
-
-            includeFeeToggle
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(glassCard)
     }
@@ -230,27 +241,22 @@ struct TerminalCheckSheet: View {
                 focusedField = .customFee
             }
         } label: {
-            VStack(spacing: 2) {
-                Text(preset.shortLabel)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                Text(preset.detailLabel)
-                    .font(.caption2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 44)
-            .padding(.vertical, 8)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(TiloPurpleCTA.gradient)
-                } else {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
+            Text(preset.selectorTitle)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: 44)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(TiloPurpleCTA.gradient)
+                    } else {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.white.opacity(0.08))
+                    }
                 }
-            }
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel(preset.selectorTitle)
@@ -260,18 +266,18 @@ struct TerminalCheckSheet: View {
 
     private var customFeeField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Custom fee percent")
+            Text("Custom card fee (%)")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.62))
 
             HStack(spacing: 8) {
-                TextField("0.0", text: $customFeeText)
+                TextField("0", text: $customFeeText)
                     .keyboardType(.decimalPad)
                     .focused($focusedField, equals: .customFee)
                     .font(.title3.weight(.semibold).monospacedDigit())
                     .foregroundColor(.white)
                     .frame(minHeight: 44)
-                    .accessibilityLabel("Custom card fee percent")
+                    .accessibilityLabel("Custom card fee (%)")
                     .accessibilityHint("Enter a fee from 0 to 25 percent")
 
                 Text("%")
@@ -284,14 +290,17 @@ struct TerminalCheckSheet: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color.white.opacity(0.08))
             )
+
+            if showCustomFeeClampCue {
+                Text("0–25% max")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.55))
+                    .accessibilityLabel("Custom fee is limited to 0 to 25 percent")
+            }
         }
         .onChange(of: customFeeText) { _, newValue in
             guard focusedField == .customFee else { return }
-            if let parsed = MarkupShieldFormat.parseAmount(newValue),
-               parsed >= MarkupShieldCalculator.minimumFeePercent,
-               parsed <= MarkupShieldCalculator.maximumFeePercent {
-                settings.setCustomPercent(parsed)
-            }
+            applyCustomFeeText(newValue)
         }
     }
 
@@ -308,7 +317,9 @@ struct TerminalCheckSheet: View {
             }
         }
         .tint(TiloPurpleCTA.solid)
-        .frame(minHeight: 44)
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(glassCard)
         .accessibilityHint("When on, Convert applies your card fee to the shown amount")
     }
 
@@ -320,15 +331,11 @@ struct TerminalCheckSheet: View {
                 .font(.headline)
                 .foregroundColor(.white)
 
-            Text("Enter the local amount and the home-currency quote the machine is offering.")
-                .font(.subheadline)
-                .foregroundColor(.white.opacity(0.68))
-                .fixedSize(horizontal: false, vertical: true)
-
             amountField(
                 title: "Amount in \(localCode)",
                 text: $localAmountText,
                 field: .localAmount,
+                currencyCode: localCode,
                 accessibilityLabel: "Local amount in \(localCode)"
             )
 
@@ -336,6 +343,7 @@ struct TerminalCheckSheet: View {
                 title: "Terminal's quote in \(homeCode)",
                 text: $terminalQuoteText,
                 field: .terminalQuote,
+                currencyCode: homeCode,
                 accessibilityLabel: "Terminal quote in \(homeCode)"
             )
 
@@ -350,6 +358,7 @@ struct TerminalCheckSheet: View {
         title: String,
         text: Binding<String>,
         field: Field,
+        currencyCode: String,
         accessibilityLabel: String
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -357,18 +366,30 @@ struct TerminalCheckSheet: View {
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.62))
 
-            TextField("0.00", text: text)
-                .keyboardType(.decimalPad)
-                .focused($focusedField, equals: field)
-                .font(.title3.weight(.semibold).monospacedDigit())
-                .foregroundColor(.white)
-                .frame(minHeight: 44)
-                .padding(.horizontal, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
-                )
-                .accessibilityLabel(accessibilityLabel)
+            HStack(spacing: 8) {
+                Text(MarkupShieldFormat.currencySymbol(for: currencyCode))
+                    .font(.title3.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.72))
+                    .accessibilityHidden(true)
+
+                TextField(MarkupShieldFormat.placeholder(for: currencyCode), text: text)
+                    .keyboardType(.decimalPad)
+                    .focused($focusedField, equals: field)
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .foregroundColor(.white)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(accessibilityLabel)
+
+                Text(currencyCode)
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundColor(.white.opacity(0.55))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+            )
         }
     }
 
@@ -384,10 +405,10 @@ struct TerminalCheckSheet: View {
             }
             .frame(minHeight: 44)
         } else if midMarketRate > 0 {
-            Text("Mid-market · 1 \(localCode) = \(MarkupShieldFormat.plainAmount(midMarketRate, currencyCode: homeCode)) \(homeCode)")
+            Text("Mid-market · 1 \(localCode) = \(MarkupShieldFormat.exchangeRate(midMarketRate)) \(homeCode)")
                 .font(.caption.monospacedDigit())
                 .foregroundColor(.white.opacity(0.62))
-                .accessibilityLabel("Mid-market rate, 1 \(localCode) equals \(MarkupShieldFormat.amount(midMarketRate, currencyCode: homeCode))")
+                .accessibilityLabel("Mid-market rate, 1 \(localCode) equals \(MarkupShieldFormat.exchangeRate(midMarketRate)) \(homeCode)")
         } else {
             Text("Mid-market rate unavailable. Check your connection and try again.")
                 .font(.caption)
@@ -400,12 +421,20 @@ struct TerminalCheckSheet: View {
 
     private var verdictCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(verdictHeadline)
-                .font(.title3.weight(.bold))
-                .foregroundColor(verdictAccent)
-                .fixedSize(horizontal: false, vertical: true)
-                .modifier(NumericTextTransition(enabled: !reduceMotion, value: verdictHeadline))
-                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: verdictSymbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundColor(verdictAccent)
+                    .accessibilityHidden(true)
+
+                Text(verdictHeadline)
+                    .font(.title3.weight(.bold))
+                    .foregroundColor(verdictAccent)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(NumericTextTransition(enabled: !reduceMotion, value: verdictHeadline))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
             if evaluation.isValid {
                 VStack(spacing: 0) {
@@ -426,7 +455,8 @@ struct TerminalCheckSheet: View {
                     hairline
                     breakdownRow(
                         title: "Hidden markup",
-                        value: hiddenMarkupCopy
+                        value: hiddenMarkupCopy,
+                        valueColor: hiddenMarkupColor
                     )
                 }
             } else {
@@ -453,6 +483,19 @@ struct TerminalCheckSheet: View {
             return "Terminal quote is cheaper by \(MarkupShieldFormat.amount(savings, currencyCode: homeCode))"
         case .unavailable:
             return "Check the terminal quote"
+        }
+    }
+
+    private var verdictSymbol: String {
+        switch evaluation.verdict {
+        case .payInLocal:
+            return "checkmark.shield.fill"
+        case .fairRate:
+            return "equal.circle.fill"
+        case .terminalCheaper:
+            return "exclamationmark.triangle.fill"
+        case .unavailable:
+            return "shield.lefthalf.filled"
         }
     }
 
@@ -490,7 +533,11 @@ struct TerminalCheckSheet: View {
         return "\(MarkupShieldFormat.amount(0, currencyCode: homeCode)) · \(percent)"
     }
 
-    private func breakdownRow(title: String, value: String) -> some View {
+    private var hiddenMarkupColor: Color {
+        abs(evaluation.markupPercentVsCard) >= 3 ? markupAccent : .white
+    }
+
+    private func breakdownRow(title: String, value: String, valueColor: Color = .white) -> some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
@@ -499,7 +546,7 @@ struct TerminalCheckSheet: View {
                         .foregroundColor(.white.opacity(0.62))
                     Text(value)
                         .font(.subheadline.monospacedDigit())
-                        .foregroundColor(.white)
+                        .foregroundColor(valueColor)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -510,7 +557,7 @@ struct TerminalCheckSheet: View {
                     Spacer(minLength: 8)
                     Text(value)
                         .font(.subheadline.monospacedDigit())
-                        .foregroundColor(.white)
+                        .foregroundColor(valueColor)
                         .multilineTextAlignment(.trailing)
                 }
             }
@@ -532,6 +579,10 @@ struct TerminalCheckSheet: View {
             .glassEffect(
                 .regular.tint(Color.white.opacity(0.10)),
                 in: .rect(cornerRadius: 20)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
             )
             .shadow(color: Color.black.opacity(0.22), radius: 10, x: 0, y: 4)
     }
@@ -555,11 +606,32 @@ struct TerminalCheckSheet: View {
         midMarketRate = initialMidMarketRate
     }
 
+    private func applyCustomFeeText(_ newValue: String) {
+        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            settings.setCustomPercent(0)
+            showCustomFeeClampCue = false
+            return
+        }
+        guard let parsed = MarkupShieldFormat.parseAmount(trimmed) else { return }
+        let clamped = MarkupShieldCalculator.clampFeePercent(parsed)
+        settings.setCustomPercent(clamped)
+        showCustomFeeClampCue = parsed > MarkupShieldCalculator.maximumFeePercent
+            || parsed < MarkupShieldCalculator.minimumFeePercent
+    }
+
+    private func commitCustomFeeIfNeeded() {
+        applyCustomFeeText(customFeeText)
+        customFeeText = MarkupShieldFormat.compactPercent(settings.customPercent)
+            .replacingOccurrences(of: "%", with: "")
+        if settings.customPercent < MarkupShieldCalculator.maximumFeePercent {
+            showCustomFeeClampCue = false
+        }
+    }
+
     private func commitFocusedField() {
-        if focusedField == .customFee, let parsed = MarkupShieldFormat.parseAmount(customFeeText) {
-            settings.setCustomPercent(parsed)
-            customFeeText = MarkupShieldFormat.compactPercent(settings.customPercent)
-                .replacingOccurrences(of: "%", with: "")
+        if focusedField == .customFee {
+            commitCustomFeeIfNeeded()
         }
         trackEvaluationIfNeeded()
     }
@@ -574,7 +646,6 @@ struct TerminalCheckSheet: View {
             midMarketRate = initialMidMarketRate
         }
         isLoadingRate = false
-        trackEvaluationIfNeeded()
     }
 
     private func trackEvaluationIfNeeded() {
@@ -611,6 +682,7 @@ struct TerminalCheckSheet: View {
     }
 
     private func close() {
+        trackEvaluationIfNeeded()
         onClose()
         dismiss()
     }
@@ -624,7 +696,6 @@ private struct NumericTextTransition: ViewModifier {
         if enabled {
             content
                 .contentTransition(.numericText())
-                .animation(.snappy, value: value)
         } else {
             content
         }

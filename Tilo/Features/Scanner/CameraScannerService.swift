@@ -24,6 +24,7 @@ final class CameraScannerService: NSObject, AVCaptureVideoDataOutputSampleBuffer
 
     var onObservations: (([PriceOCRObservation]) -> Void)?
     var onFrozenImage: ((UIImage) -> Void)?
+    var onTorchAvailabilityChanged: ((Bool) -> Void)?
 
     private let sessionQueue = DispatchQueue(label: "app.tilo.camera.session")
     private let videoQueue = DispatchQueue(label: "app.tilo.camera.video")
@@ -37,7 +38,16 @@ final class CameraScannerService: NSObject, AVCaptureVideoDataOutputSampleBuffer
     private let imageContext = CIContext(options: [.useSoftwareRenderer: false])
 
     var isTorchAvailable: Bool {
-        captureDevice?.hasTorch == true
+        if let captureDevice {
+            return captureDevice.hasTorch
+        }
+        return Self.defaultBackCameraHasTorch
+    }
+
+    static var defaultBackCameraHasTorch: Bool {
+        let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+            ?? AVCaptureDevice.default(for: .video)
+        return device?.hasTorch == true
     }
 
     static var hasCameraHardware: Bool {
@@ -169,6 +179,11 @@ final class CameraScannerService: NSObject, AVCaptureVideoDataOutputSampleBuffer
 
         session.commitConfiguration()
         isConfigured = true
+
+        let torchAvailable = captureDevice?.hasTorch == true
+        DispatchQueue.main.async { [weak self] in
+            self?.onTorchAvailabilityChanged?(torchAvailable)
+        }
     }
 
     private func recogniseText(in pixelBuffer: CVPixelBuffer) {
@@ -221,6 +236,6 @@ final class CameraScannerService: NSObject, AVCaptureVideoDataOutputSampleBuffer
         guard let cgImage = imageContext.createCGImage(ciImage, from: ciImage.extent) else {
             return nil
         }
-        return UIImage(cgImage: cgImage, scale: 1, orientation: .right)
+        return UIImage(cgImage: cgImage, scale: 1, orientation: .up)
     }
 }

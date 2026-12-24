@@ -2,14 +2,19 @@
 //  SettingsView.swift
 //  Tilo
 //
-//  Tilo Pro status, early-adopter thanks, restore, and custom app icons.
+//  Tilo Pro status, early-adopter thanks, restore, Currency Passport, and custom app icons.
 //
 
 import SwiftUI
 import StoreKit
 
 struct SettingsView: View {
+    var onOpenConvert: () -> Void = {}
+    var onConvertCurrency: (String) -> Void = { _ in }
+
     @State private var entitlements = ProEntitlementManager.shared
+    @State private var passport = CurrencyPassportStore.shared
+    @State private var showPassport = false
     @Environment(\.openURL) private var openURL
     @Environment(\.requestReview) private var requestReview
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -33,6 +38,13 @@ struct SettingsView: View {
                             earlyAdopterCard
                         }
 
+                        CurrencyPassportEntryCard(
+                            stampedCount: passport.currencyCount,
+                            previewCodes: passport.stamps(inYear: nil).map(\.currencyCode)
+                        ) {
+                            showPassport = true
+                        }
+
                         AppIconPickerView()
                     }
                     .padding(.horizontal, max(16, geometry.size.width * 0.04))
@@ -40,6 +52,22 @@ struct SettingsView: View {
                     .padding(.bottom, 40)
                 }
             }
+        }
+        .sheet(isPresented: $showPassport) {
+            CurrencyPassportView(
+                onOpenConvert: {
+                    showPassport = false
+                    onOpenConvert()
+                },
+                onConvertCurrency: { code in
+                    showPassport = false
+                    onConvertCurrency(code)
+                },
+                onClose: { showPassport = false }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .accessibilityAddTraits(.isModal)
         }
         .transaction { transaction in
             if reduceMotion {
@@ -168,7 +196,56 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var glassCardBackground: some View {
+    fileprivate var glassCardBackground: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .glassEffect(in: .rect(cornerRadius: 16))
+            .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
+    }
+}
+
+/// Compact Liquid Glass entry into the Currency Passport. Free for every user.
+struct CurrencyPassportEntryCard: View {
+    let stampedCount: Int
+    var previewCodes: [String] = []
+    var onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                CurrencyPassportMiniSeals(codes: previewCodes)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Currency Passport")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                    Text(CurrencyPassportFormat.stampedCountSubtitle(stampedCount))
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.65))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.45))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(entryGlassBackground)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Currency Passport, \(CurrencyPassportFormat.stampedCountSubtitle(stampedCount))")
+        .accessibilityHint("Double tap to open your Currency Passport")
+    }
+
+    /// Matches Settings `glassCardBackground`. No outer clipShape, so the drop shadow is never sliced.
+    private var entryGlassBackground: some View {
         RoundedRectangle(cornerRadius: 16, style: .continuous)
             .glassEffect(in: .rect(cornerRadius: 16))
             .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)

@@ -10,35 +10,39 @@ import SwiftUI
 struct SatisfactionPromptView: View {
     let onYes: () -> Void
     let onNo: () -> Void
-    
+    let onMaybeLater: () -> Void
+    let onBackdropDismiss: () -> Void
+
     var body: some View {
         ZStack {
-            // Dimmed background
             Color.black.opacity(0.5)
                 .ignoresSafeArea()
                 .onTapGesture {
-                    onNo()
+                    onBackdropDismiss()
                 }
-            
-            // Liquid glass popup
+                .accessibilityLabel("Dismiss")
+                .accessibilityHint("Double tap to dismiss and decide later")
+                .accessibilityAddTraits(.isButton)
+
             VStack(spacing: 20) {
-                // Title
                 Text("Enjoying Tilo?")
                     .font(.title3)
                     .fontWeight(.semibold)
                     .foregroundColor(.white)
-                
-                // Subtitle
-                Text("Your feedback helps us improve the app for travelers like you.")
+                    .accessibilityAddTraits(.isHeader)
+
+                Text("A quick rating helps other travellers find the app.")
                     .font(.subheadline)
                     .foregroundColor(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
                     .lineSpacing(2)
-                
-                // Buttons - side by side
+
                 HStack(spacing: 12) {
-                    // No button - secondary action (left)
-                    Button(action: onNo) {
+                    Button(action: {
+                        let generator = UIImpactFeedbackGenerator(style: .light)
+                        generator.impactOccurred()
+                        onNo()
+                    }) {
                         Text("Not really")
                             .font(.body)
                             .fontWeight(.medium)
@@ -54,10 +58,16 @@ struct SatisfactionPromptView: View {
                                     )
                             )
                     }
-                    
-                    // Yes button - primary action (right)
-                    Button(action: onYes) {
-                        Text("Yes 💜")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Not really")
+                    .accessibilityHint("Double tap if you are not enjoying Tilo")
+
+                    Button(action: {
+                        let generator = UIImpactFeedbackGenerator(style: .medium)
+                        generator.impactOccurred()
+                        onYes()
+                    }) {
+                        Text("Yes, I like it")
                             .font(.body)
                             .fontWeight(.semibold)
                             .foregroundColor(.white)
@@ -81,18 +91,36 @@ struct SatisfactionPromptView: View {
                                     )
                             )
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Yes, I like it")
+                    .accessibilityHint("Double tap to rate Tilo")
                 }
                 .padding(.top, 4)
+
+                Button(action: {
+                    let generator = UIImpactFeedbackGenerator(style: .light)
+                    generator.impactOccurred()
+                    onMaybeLater()
+                }) {
+                    Text("Maybe later")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.white.opacity(0.55))
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Maybe later")
+                .accessibilityHint("Double tap to dismiss and decide later")
             }
             .padding(24)
             .background(
                 ZStack {
-                    // Base frosted glass
+                    RoundedRectangle(cornerRadius: 24)
+                        .glassEffect(in: .rect(cornerRadius: 24))
+
                     RoundedRectangle(cornerRadius: 24)
                         .fill(.ultraThinMaterial)
                         .environment(\.colorScheme, .dark)
-                    
-                    // Purple tint to match app theme
+
                     RoundedRectangle(cornerRadius: 24)
                         .fill(
                             LinearGradient(
@@ -104,8 +132,7 @@ struct SatisfactionPromptView: View {
                                 endPoint: .bottomTrailing
                             )
                         )
-                    
-                    // Subtle border glow
+
                     RoundedRectangle(cornerRadius: 24)
                         .stroke(
                             LinearGradient(
@@ -122,13 +149,13 @@ struct SatisfactionPromptView: View {
             )
             .shadow(color: .black.opacity(0.4), radius: 24, x: 0, y: 12)
             .padding(.horizontal, 40)
+            .accessibilityElement(children: .contain)
         }
     }
 }
 
 #Preview {
     ZStack {
-        // Background to simulate the app
         LinearGradient(
             gradient: Gradient(colors: [
                 Color(red: 0.18, green: 0.09, blue: 0.38),
@@ -138,10 +165,12 @@ struct SatisfactionPromptView: View {
             endPoint: .bottomLeading
         )
         .ignoresSafeArea()
-        
+
         SatisfactionPromptView(
             onYes: { print("User is happy!") },
-            onNo: { print("User is not happy") }
+            onNo: { print("User is not happy") },
+            onMaybeLater: { print("Maybe later") },
+            onBackdropDismiss: { print("Backdrop dismissed") }
         )
     }
 }

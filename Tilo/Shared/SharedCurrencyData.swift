@@ -58,11 +58,18 @@ class SharedCurrencyDataManager {
     
     // MARK: - Widget Analytics
     
-    /// Get and clear pending widget events (called by main app on launch)
+    /// Get and clear pending widget events (called by main app on launch and foreground return)
     func flushWidgetEvents() -> [WidgetAnalyticsEvent] {
         let events = pendingWidgetEvents
         pendingWidgetEvents = []
         return events
+    }
+
+    /// True once any widget size has been displayed on the Home Screen.
+    var hasInstalledWidget: Bool {
+        UserDefaults.shared.bool(forKey: "widget_seen_small")
+            || UserDefaults.shared.bool(forKey: "widget_seen_medium")
+            || UserDefaults.shared.bool(forKey: "widget_seen_large")
     }
     
     private var pendingWidgetEvents: [WidgetAnalyticsEvent] {

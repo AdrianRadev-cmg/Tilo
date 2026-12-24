@@ -19,6 +19,7 @@ final class Analytics {
     private var sessionId: String
     private let isDebug: Bool
     private var sessionStartTime: Date?
+    private let widgetFlushLock = NSLock()
     
     private init() {
         // Generate a unique session ID
@@ -39,7 +40,7 @@ final class Analytics {
         debugLog("📊 Analytics initialized (session: \(sessionId.prefix(8))...)")
         
         // Flush any pending widget events
-        flushWidgetEvents()
+        flushPendingWidgetEvents()
         
         // Track session start
         track(Event.sessionStarted)
@@ -55,9 +56,12 @@ final class Analytics {
         ])
     }
     
-    /// Send any widget events that were stored while the app was closed
-    private func flushWidgetEvents() {
+    /// Send any widget events stored in the App Group, including `widget_installed`.
+    /// Safe to call on cold launch and whenever the app returns to the foreground.
+    func flushPendingWidgetEvents() {
+        widgetFlushLock.lock()
         let widgetEvents = SharedCurrencyDataManager.shared.flushWidgetEvents()
+        widgetFlushLock.unlock()
         
         if !widgetEvents.isEmpty {
             debugLog("📊 Flushing \(widgetEvents.count) widget events")
@@ -189,6 +193,7 @@ extension Analytics {
         static let satisfactionPromptShown = "satisfaction_prompt_shown"
         static let satisfactionYesTapped = "satisfaction_yes_tapped"
         static let satisfactionNoTapped = "satisfaction_no_tapped"
+        static let satisfactionPromptDismissed = "satisfaction_prompt_dismissed"
         
         // Review flow - Native iOS prompt (Note: Apple doesn't allow tracking user actions inside the native prompt)
         static let nativeReviewPromptShown = "native_review_prompt_shown"
@@ -197,10 +202,123 @@ extension Analytics {
         static let widgetDisplayed = "widget_displayed"
         static let widgetInstalled = "widget_installed"  // First display per size
         static let widgetTapped = "widget_tapped"
+        static let widgetNudgeShown = "widget_nudge_shown"
+        static let widgetNudgeTapped = "widget_nudge_tapped"
+        
+        // Paywall & purchases (v1.5 funnel)
+        static let paywallShown = "paywall_shown"
+        static let purchaseStarted = "purchase_started"
+        static let purchaseCompleted = "purchase_completed"
+        static let paywallDismissed = "paywall_dismissed"
+        static let purchaseFailed = "purchase_failed"
+        static let restoreCompleted = "restore_completed"
         
         // Errors
         static let errorShown = "error_shown"
         static let offlineModeEntered = "offline_mode_entered"
         static let offlineModeExited = "offline_mode_exited"
+    }
+}
+
+// MARK: - Entitlement helpers (PR 3 will wire StoreKit 2)
+extension Analytics {
+    /// Current Pro / early-adopter state. StoreKit 2 entitlements land in a later PR.
+    static var currentIsPro: Bool {
+        UserDefaults.standard.bool(forKey: "isEarlyAdopter")
+    }
+}
+
+// MARK: - Tracking helpers
+extension Analytics {
+    func trackAppOpened(openCount: Int, isEarlyAdopter: Bool, isPro: Bool = Analytics.currentIsPro) {
+        track(Event.appOpened, with: [
+            "open_count": openCount,
+            "is_early_adopter": isEarlyAdopter,
+            "is_pro": isPro
+        ])
+    }
+    
+    func trackSatisfactionPromptShown(conversionCount: Int, sessionCount: Int) {
+        track(Event.satisfactionPromptShown, with: [
+            "conversion_count": conversionCount,
+            "session_count": sessionCount
+        ])
+    }
+    
+    func trackSatisfactionYesTapped() {
+        track(Event.satisfactionYesTapped, with: [
+            "dismiss_method": "yes_button"
+        ])
+    }
+    
+    func trackSatisfactionNoTapped() {
+        track(Event.satisfactionNoTapped, with: [
+            "dismiss_method": "no_button"
+        ])
+    }
+    
+    func trackSatisfactionPromptDismissed(method: String) {
+        track(Event.satisfactionPromptDismissed, with: [
+            "dismiss_method": method
+        ])
+    }
+    
+    func trackWidgetNudgeShown() {
+        track(Event.widgetNudgeShown)
+    }
+    
+    func trackWidgetNudgeTapped(action: String) {
+        track(Event.widgetNudgeTapped, with: [
+            "action": action
+        ])
+    }
+    
+    func trackPaywallShown(source: String? = nil, isPro: Bool = Analytics.currentIsPro) {
+        var props: [String: Any] = ["is_pro": isPro]
+        if let source {
+            props["source"] = source
+        }
+        track(Event.paywallShown, with: props)
+    }
+    
+    func trackPurchaseStarted(productId: String? = nil, isPro: Bool = Analytics.currentIsPro) {
+        var props: [String: Any] = ["is_pro": isPro]
+        if let productId {
+            props["product_id"] = productId
+        }
+        track(Event.purchaseStarted, with: props)
+    }
+    
+    func trackPurchaseCompleted(productId: String? = nil, isPro: Bool = Analytics.currentIsPro) {
+        var props: [String: Any] = ["is_pro": isPro]
+        if let productId {
+            props["product_id"] = productId
+        }
+        track(Event.purchaseCompleted, with: props)
+    }
+    
+    func trackPaywallDismissed(source: String? = nil, isPro: Bool = Analytics.currentIsPro) {
+        var props: [String: Any] = ["is_pro": isPro]
+        if let source {
+            props["source"] = source
+        }
+        track(Event.paywallDismissed, with: props)
+    }
+    
+    func trackPurchaseFailed(reason: String? = nil, productId: String? = nil, isPro: Bool = Analytics.currentIsPro) {
+        var props: [String: Any] = ["is_pro": isPro]
+        if let reason {
+            props["reason"] = reason
+        }
+        if let productId {
+            props["product_id"] = productId
+        }
+        track(Event.purchaseFailed, with: props)
+    }
+    
+    func trackRestoreCompleted(isPro: Bool = Analytics.currentIsPro) {
+        track(Event.restoreCompleted, with: [
+            "is_pro": isPro
+        ])
     }
 }

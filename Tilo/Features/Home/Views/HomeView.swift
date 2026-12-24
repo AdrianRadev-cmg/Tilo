@@ -164,6 +164,7 @@ struct HomeView: View {
     @State private var showWidgetNudge: Bool = false
     @State private var showWidgetGuide: Bool = false
     @State private var hasTrackedWidgetNudgeShown: Bool = false
+    @State private var showCameraScanner: Bool = false
     
     @StateObject private var exchangeService = ExchangeRateService.shared
     @StateObject private var networkMonitor = NetworkMonitor.shared
@@ -588,6 +589,43 @@ struct HomeView: View {
         // Default to high-value for any unlisted currencies
         return [10, 50, 100, 200, 500, 1000]
     }
+
+    /// Applies a scanned source amount and currency pair to the converter.
+    private func applyScannedAmount(_ scanned: ScannerAppliedAmount) {
+        fromCurrencyCode = scanned.sourceCode
+        fromCurrencyName = scanned.sourceName
+        fromFlagEmoji = scanned.sourceFlag
+        toCurrencyCode = scanned.targetCode
+        toCurrencyName = scanned.targetName
+        toFlagEmoji = scanned.targetFlag
+        fromAmount = scanned.amount
+        saveCurrencyState()
+        Task {
+            let didConvert = await updateConversion()
+            recordUserConversionIfNeeded(didConvert)
+        }
+    }
+
+    private var cameraScannerButton: some View {
+        Button {
+            showCameraScanner = true
+        } label: {
+            Image(systemName: "camera.viewfinder")
+                .font(.body.weight(.semibold))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .glassEffect()
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Scan a price")
+        .accessibilityHint("Double tap to scan a price tag or menu with the camera")
+    }
     
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -611,16 +649,16 @@ struct HomeView: View {
                 GeometryReader { geometry in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        // Offline indicator - only shown when disconnected
-                        if !networkMonitor.isConnected {
-                            HStack {
+                        HStack(alignment: .center, spacing: 12) {
+                            if !networkMonitor.isConnected {
                                 OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
-                                Spacer()
                             }
-                            .padding(.horizontal, max(16, geometry.size.width * 0.04))
-                            .padding(.top, min(40, geometry.size.height * 0.05))
-                            .padding(.bottom, 12)
+                            Spacer(minLength: 8)
+                            cameraScannerButton
                         }
+                        .padding(.horizontal, max(16, geometry.size.width * 0.04))
+                        .padding(.top, 8)
+                        .padding(.bottom, 12)
                         
                         // Purple section with currency cards
                         ZStack {
@@ -733,7 +771,6 @@ struct HomeView: View {
                             // SwapButton centered and always on top
                                 SwapButton(action: swapCurrencies)
                         }
-                        .padding(.top, networkMonitor.isConnected ? min(40, geometry.size.height * 0.05) : 0)
                         
                         if showWidgetNudge {
                             WidgetDiscoveryNudgeView(
@@ -846,6 +883,18 @@ struct HomeView: View {
                 WidgetGuideView()
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
+            }
+            .fullScreenCover(isPresented: $showCameraScanner) {
+                CameraScannerView(
+                    sourceCode: fromCurrencyCode,
+                    sourceName: fromCurrencyName,
+                    sourceFlag: fromFlagEmoji,
+                    targetCode: toCurrencyCode,
+                    targetName: toCurrencyName,
+                    targetFlag: toFlagEmoji,
+                    onApply: applyScannedAmount,
+                    onClose: { showCameraScanner = false }
+                )
             }
             
             MultiCurrencyView()

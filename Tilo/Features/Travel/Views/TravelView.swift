@@ -936,9 +936,7 @@ struct WidgetGuideView: View {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
                         .foregroundColor(.white)
-                        .frame(width: 40, height: 40)
-                        .background(Color("grey800"))
-                        .background(.ultraThickMaterial)
+                        .frame(width: 44, height: 44)
                         .glassEffect()
                         .overlay(
                             Circle()
@@ -946,6 +944,8 @@ struct WidgetGuideView: View {
                         )
                         .clipShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
             }
             .padding(.horizontal, 24)
             .padding(.top, 16)
@@ -996,10 +996,10 @@ struct WidgetGuideView: View {
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 16)
-                                    .padding(.vertical, 10)
+                                    .frame(minHeight: 44)
                                     .background(
                                         Capsule()
-                                            .fill(Color("primary500").opacity(0.85))
+                                            .fill(TiloPurpleCTA.gradient)
                                     )
                             }
                             .buttonStyle(.plain)
@@ -1032,6 +1032,7 @@ struct WidgetGuideView: View {
                     .font(.body.weight(.semibold))
                     .foregroundColor(Color("grey100"))
                     .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
                     .padding(.vertical, 16)
                     .background(
                         RoundedRectangle(cornerRadius: 12)
@@ -1047,6 +1048,7 @@ struct WidgetGuideView: View {
             .padding(.bottom, 24)
         }
         .background(Color("grey800"))
+        .accessibilityAddTraits(.isModal)
     }
 }
 

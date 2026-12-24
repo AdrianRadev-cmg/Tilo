@@ -13,6 +13,8 @@ struct MultiCurrencyView: View {
     @State private var showSelector = false
     @State private var isEditing = false
     @FocusState private var amountFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -59,6 +61,11 @@ struct MultiCurrencyView: View {
                 Task { await model.refreshRates() }
             }
         }
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+            }
+        }
     }
 
     private var background: some View {
@@ -78,44 +85,66 @@ struct MultiCurrencyView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text("Compare")
-                        .font(.largeTitle.bold())
-                        .foregroundColor(.white)
-                        .accessibilityAddTraits(.isHeader)
-
-                    if !entitlements.isPro {
-                        ProBadge()
-                    }
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    headerTitle
+                    editButton
                 }
-
-                Text("See one amount in several currencies at once.")
-                    .font(.callout)
-                    .foregroundColor(Color(red: 0.85, green: 0.85, blue: 0.85))
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    headerTitle
+                    Spacer()
+                    editButton
+                }
             }
-
-            Spacer()
-
-            Button {
-                let generator = UIImpactFeedbackGenerator(style: .light)
-                generator.impactOccurred()
-                isEditing.toggle()
-            } label: {
-                Text(isEditing ? "Done" : "Edit")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .glassEffect()
-                    .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(!entitlements.isPro)
-            .opacity(entitlements.isPro ? 1 : 0.45)
-            .accessibilityLabel(isEditing ? "Done" : "Edit")
         }
+    }
+
+    private var headerTitle: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Compare")
+                    .font(.largeTitle.bold())
+                    .foregroundColor(.white)
+                    .accessibilityAddTraits(.isHeader)
+
+                if !entitlements.isPro {
+                    ProBadge()
+                }
+            }
+
+            Text("See one amount in several currencies at once.")
+                .font(.callout)
+                .foregroundColor(Color(red: 0.85, green: 0.85, blue: 0.85))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var editButton: some View {
+        Button {
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            isEditing.toggle()
+        } label: {
+            Text(isEditing ? "Done" : "Edit")
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.white.opacity(0.85))
+                .padding(.horizontal, 14)
+                .frame(minWidth: 44, minHeight: 44)
+                .background(
+                    Capsule()
+                        .fill(Color.white.opacity(0.10))
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!entitlements.isPro)
+        .opacity(entitlements.isPro ? 1 : 0.45)
+        .accessibilityLabel(isEditing ? "Done" : "Edit")
     }
 
     private var amountCard: some View {
@@ -124,25 +153,32 @@ struct MultiCurrencyView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.white.opacity(0.55))
 
-            HStack(spacing: 8) {
-                Text(model.activeFlag)
-                    .font(.title2)
-                    .accessibilityHidden(true)
-
-                TextField("0", text: $model.amountText)
-                    .keyboardType(.decimalPad)
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundColor(.white)
-                    .monospacedDigit()
-                    .focused($amountFocused)
-                    .disabled(!entitlements.isPro)
-                    .onChange(of: model.amountText) { _, _ in
-                        model.recalculate()
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(model.activeFlag)
+                                .font(.title2)
+                                .accessibilityHidden(true)
+                            Text(model.activeCode)
+                                .font(.headline)
+                                .foregroundColor(.white.opacity(0.7))
+                        }
+                        amountField
                     }
+                } else {
+                    HStack(spacing: 8) {
+                        Text(model.activeFlag)
+                            .font(.title2)
+                            .accessibilityHidden(true)
 
-                Text(model.activeCode)
-                    .font(.headline)
-                    .foregroundColor(.white.opacity(0.7))
+                        amountField
+
+                        Text(model.activeCode)
+                            .font(.headline)
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                }
             }
         }
         .padding(18)
@@ -150,6 +186,21 @@ struct MultiCurrencyView: View {
         .overlay(glassCardHighlight)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .allowsHitTesting(entitlements.isPro)
+    }
+
+    private var amountField: some View {
+        TextField("0", text: $model.amountText)
+            .keyboardType(.decimalPad)
+            .font(.system(size: 32, weight: .semibold))
+            .foregroundColor(.white)
+            .monospacedDigit()
+            .focused($amountFocused)
+            .disabled(!entitlements.isPro)
+            .frame(minHeight: 44)
+            .onChange(of: model.amountText) { _, _ in
+                model.recalculate()
+            }
+            .accessibilityLabel("Amount in \(model.activeCode)")
     }
 
     private var currencyList: some View {
@@ -175,7 +226,8 @@ struct MultiCurrencyView: View {
                 }
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
+                .frame(minHeight: 44)
+                .padding(.vertical, 10)
                 .background(
                     RoundedRectangle(cornerRadius: 14)
                         .fill(Color.white.opacity(0.08))
@@ -195,13 +247,14 @@ struct MultiCurrencyView: View {
 
         return HStack(spacing: 12) {
             if isEditing && entitlements.isPro {
-                VStack(spacing: 6) {
+                VStack(spacing: 0) {
                     Button {
                         model.moveUp(index)
                     } label: {
                         Image(systemName: "chevron.up")
                             .font(.caption.weight(.bold))
                             .foregroundColor(index == 0 ? .white.opacity(0.25) : .white.opacity(0.8))
+                            .frame(width: 44, height: 44)
                     }
                     .disabled(index == 0)
                     .accessibilityLabel("Move \(currency.code) up")
@@ -212,6 +265,7 @@ struct MultiCurrencyView: View {
                         Image(systemName: "chevron.down")
                             .font(.caption.weight(.bold))
                             .foregroundColor(index == model.currencies.count - 1 ? .white.opacity(0.25) : .white.opacity(0.8))
+                            .frame(width: 44, height: 44)
                     }
                     .disabled(index == model.currencies.count - 1)
                     .accessibilityLabel("Move \(currency.code) down")
@@ -228,33 +282,30 @@ struct MultiCurrencyView: View {
                     PaywallPresenter.shared.present(source: "multi_currency")
                 }
             } label: {
-                HStack(spacing: 12) {
-                    Text(currency.flag)
-                        .font(.title2)
-                        .frame(width: 36, height: 36)
-                        .glassEffect()
-                        .clipShape(Circle())
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(currency.code)
-                            .font(.headline)
-                            .foregroundColor(.white)
-                        Text(currency.name)
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.55))
-                            .lineLimit(1)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            currencyIdentity(currency)
+                            Text(model.formattedAmount(for: currency.code))
+                                .font(.title3.weight(.semibold))
+                                .foregroundColor(.white)
+                                .monospacedDigit()
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        HStack(spacing: 12) {
+                            currencyIdentity(currency)
+                            Spacer(minLength: 8)
+                            Text(model.formattedAmount(for: currency.code))
+                                .font(.title3.weight(.semibold))
+                                .foregroundColor(.white)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                        }
                     }
-
-                    Spacer(minLength: 8)
-
-                    Text(model.formattedAmount(for: currency.code))
-                        .font(.title3.weight(.semibold))
-                        .foregroundColor(.white)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
                 }
+                .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(currency.name), \(model.formattedAmount(for: currency.code))")
@@ -268,6 +319,7 @@ struct MultiCurrencyView: View {
                     Image(systemName: "minus.circle.fill")
                         .font(.title3)
                         .foregroundColor(model.currencies.count > 3 ? Color.white.opacity(0.7) : Color.white.opacity(0.25))
+                        .frame(width: 44, height: 44)
                 }
                 .disabled(model.currencies.count <= 3)
                 .accessibilityLabel("Remove \(currency.code)")
@@ -282,6 +334,30 @@ struct MultiCurrencyView: View {
         )
         .overlay(glassCardHighlight)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func currencyIdentity(_ currency: Currency) -> some View {
+        HStack(spacing: 12) {
+            Text(currency.flag)
+                .font(.title2)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white.opacity(0.10)))
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(currency.code)
+                    .font(.headline)
+                    .foregroundColor(.white)
+                Text(currency.name)
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.55))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+            }
+        }
     }
 
     private var glassCardBackground: some View {

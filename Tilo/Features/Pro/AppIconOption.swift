@@ -2,7 +2,7 @@
 //  AppIconOption.swift
 //  Tilo
 //
-//  Curated alternate Home Screen icons for Tilo Pro.
+//  Tilo Design's 6-icon alternate Home Screen set.
 //
 
 import UIKit
@@ -10,20 +10,22 @@ import UIKit
 enum AppIconOption: String, CaseIterable, Identifiable {
     case `default` = "Default"
     case obsidian = "Obsidian"
-    case silverGlass = "Silver Glass"
-    case midnight = "Midnight"
-    case passportGold = "Passport Gold"
+    case liquidGlass = "Liquid Glass"
+    case ultraviolet = "Ultraviolet"
+    case porcelain = "Porcelain"
+    case titanium = "Titanium"
 
     var id: String { rawValue }
 
-    /// `nil` restores the primary AppIcon.
+    /// `nil` restores the primary AppIcon. Default is free; the rest are Pro.
     var alternateIconName: String? {
         switch self {
         case .default: return nil
         case .obsidian: return "AppIcon-Obsidian"
-        case .silverGlass: return "AppIcon-SilverGlass"
-        case .midnight: return "AppIcon-Midnight"
-        case .passportGold: return "AppIcon-PassportGold"
+        case .liquidGlass: return "AppIcon-LiquidGlass"
+        case .ultraviolet: return "AppIcon-Ultraviolet"
+        case .porcelain: return "AppIcon-Porcelain"
+        case .titanium: return "AppIcon-Titanium"
         }
     }
 
@@ -31,10 +33,15 @@ enum AppIconOption: String, CaseIterable, Identifiable {
         switch self {
         case .default: return "IconPreviewDefault"
         case .obsidian: return "IconPreviewObsidian"
-        case .silverGlass: return "IconPreviewSilverGlass"
-        case .midnight: return "IconPreviewMidnight"
-        case .passportGold: return "IconPreviewPassportGold"
+        case .liquidGlass: return "IconPreviewLiquidGlass"
+        case .ultraviolet: return "IconPreviewUltraviolet"
+        case .porcelain: return "IconPreviewPorcelain"
+        case .titanium: return "IconPreviewTitanium"
         }
+    }
+
+    var requiresPro: Bool {
+        self != .default
     }
 
     static var current: AppIconOption {

@@ -12,6 +12,8 @@ struct SettingsView: View {
     @State private var entitlements = ProEntitlementManager.shared
     @Environment(\.openURL) private var openURL
     @Environment(\.requestReview) private var requestReview
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -39,34 +41,41 @@ struct SettingsView: View {
                 }
             }
         }
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+            }
+        }
     }
 
     private var background: some View {
-        LinearGradient(
-            gradient: Gradient(stops: [
-                Gradient.Stop(color: Color(red: 0.18, green: 0.09, blue: 0.38), location: 0.00),
-                Gradient.Stop(color: Color(red: 0.21, green: 0.10, blue: 0.42), location: 0.06),
-                Gradient.Stop(color: Color(red: 0.24, green: 0.11, blue: 0.48), location: 0.09),
-                Gradient.Stop(color: Color(red: 0.13, green: 0.05, blue: 0.26), location: 0.38),
-                Gradient.Stop(color: Color(red: 0.08, green: 0.03, blue: 0.15), location: 1.00)
-            ]),
-            startPoint: .topTrailing,
-            endPoint: .bottomLeading
-        )
-        .overlay(Color.black.opacity(0.30))
-        .ignoresSafeArea()
+        Color("grey800")
+            .ignoresSafeArea()
     }
 
     private var proCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Tilo Pro")
-                    .font(.headline)
-                    .foregroundColor(.white)
-                Spacer()
-                Text(entitlements.isPro ? "Unlocked" : "Free")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundColor(entitlements.isPro ? Color("primary100") : .white.opacity(0.6))
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Tilo Pro")
+                            .font(.headline)
+                            .foregroundColor(.white)
+                        Text(entitlements.isPro ? "Unlocked" : "Free")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                } else {
+                    HStack {
+                        Text("Tilo Pro")
+                            .font(.headline)
+                            .foregroundColor(.white)
+                        Spacer()
+                        Text(entitlements.isPro ? "Unlocked" : "Free")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                }
             }
 
             Text(entitlements.isPro
@@ -86,10 +95,11 @@ struct SettingsView: View {
                         .font(.body.weight(.semibold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
+                        .frame(minHeight: 44)
+                        .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(Color("primary500").opacity(0.9))
+                                .fill(TiloPurpleCTA.gradient)
                         )
                 }
                 .buttonStyle(.plain)
@@ -111,6 +121,7 @@ struct SettingsView: View {
                             .tint(.white)
                     }
                 }
+                .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
             .disabled(entitlements.isRestoring)
@@ -124,8 +135,7 @@ struct SettingsView: View {
         }
         .padding(18)
         .background(glassCardBackground)
-        .overlay(glassCardHighlight)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var earlyAdopterCard: some View {
@@ -146,7 +156,8 @@ struct SettingsView: View {
             } label: {
                 Text("Leave a review")
                     .font(.subheadline.weight(.medium))
-                    .foregroundColor(Color("primary100"))
+                    .foregroundColor(.white.opacity(0.86))
+                    .frame(minHeight: 44, alignment: .leading)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Leave a review")
@@ -154,34 +165,13 @@ struct SettingsView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(glassCardBackground)
-        .overlay(glassCardHighlight)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var glassCardBackground: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .glassEffect(in: .rect(cornerRadius: 20))
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(red: 20/255, green: 8/255, blue: 58/255).opacity(0.75))
-        }
-        .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
-    }
-
-    private var glassCardHighlight: some View {
-        RoundedRectangle(cornerRadius: 20)
-            .fill(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.08),
-                        Color.white.opacity(0.02),
-                        Color.clear
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .allowsHitTesting(false)
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .glassEffect(in: .rect(cornerRadius: 16))
+            .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
     }
 }
 

@@ -390,7 +390,7 @@
 		C9CD21CA2DAAAD0E006F6BEA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-SilverGlass AppIcon-Midnight AppIcon-PassportGold";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-LiquidGlass AppIcon-Ultraviolet AppIcon-Porcelain AppIcon-Titanium";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
@@ -432,7 +432,7 @@
 		C9CD21CB2DAAAD0E006F6BEA /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-SilverGlass AppIcon-Midnight AppIcon-PassportGold";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-LiquidGlass AppIcon-Ultraviolet AppIcon-Porcelain AppIcon-Titanium";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;

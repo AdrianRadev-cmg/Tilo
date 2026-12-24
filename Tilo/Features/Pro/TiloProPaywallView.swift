@@ -12,6 +12,8 @@ struct TiloProPaywallView: View {
     var source: String = "unknown"
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entitlements = ProEntitlementManager.shared
     @State private var didTrackShow = false
     @State private var didCompletePurchase = false
@@ -46,6 +48,7 @@ struct TiloProPaywallView: View {
                 .padding(.bottom, 20)
         }
         .background(paywallBackground)
+        .accessibilityAddTraits(.isModal)
         .onAppear {
             guard !didTrackShow else { return }
             didTrackShow = true
@@ -61,7 +64,11 @@ struct TiloProPaywallView: View {
                 await entitlements.loadProduct()
             }
         }
-        .accessibilityElement(children: .contain)
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+            }
+        }
     }
 
     private var header: some View {
@@ -74,6 +81,7 @@ struct TiloProPaywallView: View {
             Text("Pay once. No subscription, no ads.")
                 .font(.body)
                 .foregroundColor(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -81,39 +89,55 @@ struct TiloProPaywallView: View {
     private var featureList: some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(features, id: \.title) { feature in
-                HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: feature.icon)
-                        .font(.body.weight(.semibold))
-                        .foregroundColor(Color("primary100"))
-                        .frame(width: 36, height: 36)
-                        .glassEffect()
-                        .overlay(
-                            Circle()
-                                .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
-                        )
-                        .clipShape(Circle())
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(feature.title)
-                            .font(.body.weight(.semibold))
-                            .foregroundColor(.white)
-
-                        Text(feature.detail)
-                            .font(.subheadline)
-                            .foregroundColor(.white.opacity(0.62))
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(feature.title), \(feature.detail)")
+                featureRow(feature)
             }
         }
         .padding(18)
         .background(glassCardBackground)
-        .overlay(glassCardHighlight)
         .clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+
+    @ViewBuilder
+    private func featureRow(_ feature: (icon: String, title: String, detail: String)) -> some View {
+        let icon = Image(systemName: feature.icon)
+            .font(.body.weight(.semibold))
+            .foregroundColor(.white)
+            .frame(width: 36, height: 36)
+            .background(Circle().fill(Color.white.opacity(0.10)))
+            .overlay(
+                Circle()
+                    .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
+            )
+            .accessibilityHidden(true)
+
+        let copy = VStack(alignment: .leading, spacing: 2) {
+            Text(feature.title)
+                .font(.body.weight(.semibold))
+                .foregroundColor(.white)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(feature.detail)
+                .font(.subheadline)
+                .foregroundColor(.white.opacity(0.62))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    icon
+                    copy
+                }
+            } else {
+                HStack(alignment: .top, spacing: 14) {
+                    icon
+                    copy
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(feature.title), \(feature.detail)")
     }
 
     private var actions: some View {
@@ -127,6 +151,7 @@ struct TiloProPaywallView: View {
                     Text("Unlock Tilo Pro — \(entitlements.displayPrice)")
                         .font(.body.weight(.semibold))
                         .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
                         .opacity(entitlements.isPurchasing ? 0 : 1)
 
                     if entitlements.isPurchasing {
@@ -135,10 +160,11 @@ struct TiloProPaywallView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
+                .frame(minHeight: 44)
+                .padding(.vertical, 12)
                 .background(
                     RoundedRectangle(cornerRadius: 14)
-                        .fill(Color("primary500").opacity(0.9))
+                        .fill(TiloPurpleCTA.gradient)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 14)
@@ -150,42 +176,7 @@ struct TiloProPaywallView: View {
             .accessibilityLabel("Unlock Tilo Pro — \(entitlements.displayPrice)")
             .accessibilityHint("Double tap to buy Tilo Pro with a one-time payment")
 
-            HStack(spacing: 6) {
-                Button {
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
-                    Task { await restore() }
-                } label: {
-                    if entitlements.isRestoring {
-                        ProgressView()
-                            .tint(.white.opacity(0.8))
-                    } else {
-                        Text("Restore purchase")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundColor(.white.opacity(0.78))
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(entitlements.isPurchasing || entitlements.isRestoring)
-                .accessibilityLabel("Restore purchase")
-
-                Text("·")
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.35))
-                    .accessibilityHidden(true)
-
-                Button {
-                    let generator = UIImpactFeedbackGenerator(style: .light)
-                    generator.impactOccurred()
-                    close()
-                } label: {
-                    Text("Not now")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(.white.opacity(0.78))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Not now")
-            }
+            secondaryActions
 
             if let message = entitlements.lastErrorMessage {
                 Text(message)
@@ -200,6 +191,59 @@ struct TiloProPaywallView: View {
                 .foregroundColor(.white.opacity(0.45))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private var secondaryActions: some View {
+        let restore = Button {
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            Task { await restore() }
+        } label: {
+            Group {
+                if entitlements.isRestoring {
+                    ProgressView()
+                        .tint(.white.opacity(0.8))
+                } else {
+                    Text("Restore purchase")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(.white.opacity(0.78))
+                }
+            }
+            .frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(entitlements.isPurchasing || entitlements.isRestoring)
+        .accessibilityLabel("Restore purchase")
+
+        let notNow = Button {
+            let generator = UIImpactFeedbackGenerator(style: .light)
+            generator.impactOccurred()
+            close()
+        } label: {
+            Text("Not now")
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(.white.opacity(0.78))
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Not now")
+
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: 4) {
+                restore
+                notNow
+            }
+        } else {
+            HStack(spacing: 6) {
+                restore
+                Text("·")
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.35))
+                    .accessibilityHidden(true)
+                notNow
+            }
         }
     }
 
@@ -219,29 +263,9 @@ struct TiloProPaywallView: View {
     }
 
     private var glassCardBackground: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .glassEffect(in: .rect(cornerRadius: 20))
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(red: 20/255, green: 8/255, blue: 58/255).opacity(0.75))
-        }
-        .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
-    }
-
-    private var glassCardHighlight: some View {
         RoundedRectangle(cornerRadius: 20)
-            .fill(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(0.08),
-                        Color.white.opacity(0.02),
-                        Color.clear
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .allowsHitTesting(false)
+            .glassEffect(in: .rect(cornerRadius: 20))
+            .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
     }
 
     private func purchase() async {

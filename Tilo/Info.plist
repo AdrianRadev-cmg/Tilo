@@ -52,20 +52,25 @@
 				<key>CFBundleIconName</key>
 				<string>AppIcon-Obsidian</string>
 			</dict>
-			<key>AppIcon-SilverGlass</key>
+			<key>AppIcon-LiquidGlass</key>
 			<dict>
 				<key>CFBundleIconName</key>
-				<string>AppIcon-SilverGlass</string>
+				<string>AppIcon-LiquidGlass</string>
 			</dict>
-			<key>AppIcon-Midnight</key>
+			<key>AppIcon-Ultraviolet</key>
 			<dict>
 				<key>CFBundleIconName</key>
-				<string>AppIcon-Midnight</string>
+				<string>AppIcon-Ultraviolet</string>
 			</dict>
-			<key>AppIcon-PassportGold</key>
+			<key>AppIcon-Porcelain</key>
 			<dict>
 				<key>CFBundleIconName</key>
-				<string>AppIcon-PassportGold</string>
+				<string>AppIcon-Porcelain</string>
+			</dict>
+			<key>AppIcon-Titanium</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIcon-Titanium</string>
 			</dict>
 		</dict>
 	</dict>

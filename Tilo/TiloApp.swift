@@ -100,6 +100,7 @@ struct AppContentView: View {
                 TiloProPaywallView(source: paywall.source)
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
+                    .accessibilityAddTraits(.isModal)
             }
     }
 }

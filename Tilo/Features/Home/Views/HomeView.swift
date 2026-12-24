@@ -165,6 +165,7 @@ struct HomeView: View {
     @State private var showWidgetGuide: Bool = false
     @State private var hasTrackedWidgetNudgeShown: Bool = false
     @State private var showCameraScanner: Bool = false
+    @State private var showBanknoteStack: Bool = false
     
     @StateObject private var exchangeService = ExchangeRateService.shared
     @StateObject private var networkMonitor = NetworkMonitor.shared
@@ -606,6 +607,19 @@ struct HomeView: View {
         }
     }
 
+    /// Applies a pocket cash total to the converter, switching the source currency if needed.
+    private func applyBanknoteTotal(_ total: Double, currency: Currency) {
+        fromCurrencyCode = currency.code
+        fromCurrencyName = currency.name
+        fromFlagEmoji = currency.flag
+        fromAmount = total
+        saveCurrencyState()
+        Task {
+            let didConvert = await updateConversion()
+            recordUserConversionIfNeeded(didConvert)
+        }
+    }
+
     private var cameraScannerButton: some View {
         Button {
             showCameraScanner = true
@@ -625,6 +639,27 @@ struct HomeView: View {
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Scan a price")
         .accessibilityHint("Double tap to scan a price tag or menu with the camera")
+    }
+
+    private var banknoteButton: some View {
+        Button {
+            showBanknoteStack = true
+        } label: {
+            Image(systemName: "banknote")
+                .font(.body.weight(.semibold))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .glassEffect()
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Pocket notes")
+        .accessibilityHint("Double tap to view banknotes for the current currency")
     }
     
     var body: some View {
@@ -868,9 +903,12 @@ struct HomeView: View {
                 .ignoresSafeArea(.keyboard) // Prevent layout jump when keyboard opens/closes
             }
             .overlay(alignment: .topTrailing) {
-                cameraScannerButton
-                    .padding(.top, 8)
-                    .padding(.trailing, 16)
+                HStack(spacing: 8) {
+                    banknoteButton
+                    cameraScannerButton
+                }
+                .padding(.top, 8)
+                .padding(.trailing, 16)
             }
             .tabItem {
                 Image(systemName: "arrow.left.arrow.right.circle.fill")
@@ -901,6 +939,22 @@ struct HomeView: View {
                     onApply: applyScannedAmount,
                     onClose: { showCameraScanner = false }
                 )
+            }
+            .sheet(isPresented: $showBanknoteStack) {
+                BanknoteStackView(
+                    sourceCode: fromCurrencyCode,
+                    sourceName: fromCurrencyName,
+                    sourceFlag: fromFlagEmoji,
+                    targetCode: toCurrencyCode,
+                    targetName: toCurrencyName,
+                    targetFlag: toFlagEmoji,
+                    initialRate: exchangeRate,
+                    onUseTotal: applyBanknoteTotal,
+                    onClose: { showBanknoteStack = false }
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .accessibilityAddTraits(.isModal)
             }
             
             MultiCurrencyView()

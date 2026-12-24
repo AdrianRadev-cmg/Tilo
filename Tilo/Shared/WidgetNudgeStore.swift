@@ -34,17 +34,15 @@ enum WidgetNudgeStore {
         SharedCurrencyDataManager.shared.hasInstalledWidget
     }
 
-    /// Current entitlement mapping. StoreKit 2 wiring lands in PR 3.
+    /// Current entitlement mapping from the shared App Group Pro flag.
     static var currentState: WidgetNudgeState {
-        if defaults.bool(forKey: "isEarlyAdopter") {
+        if defaults.bool(forKey: "tiloPro.isGrandfathered") || defaults.bool(forKey: "isEarlyAdopter") {
             return .grandfathered
         }
         if Analytics.currentIsPro {
             return .proUnlocked
         }
-        // Widgets remain free in PR 1, so non-Pro users still see discovery.
-        // PR 3 can return `.proLocked` here once widgets sit behind the paywall.
-        return .freeDiscovery
+        return .proLocked
     }
 
     static var isEligible: Bool {

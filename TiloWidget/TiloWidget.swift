@@ -13,6 +13,7 @@ struct CurrencyEntry: TimelineEntry {
     let date: Date
     let currencyPair: CurrencyPair
     let conversions: [(from: Double, to: Double)]
+    let isPro: Bool
     
     static var placeholder: CurrencyEntry {
         CurrencyEntry(
@@ -26,7 +27,8 @@ struct CurrencyEntry: TimelineEntry {
                 toFlag: "🇪🇺",
                 exchangeRate: 1.17
             ),
-            conversions: [(10, 11.70), (20, 23.40), (50, 58.50), (100, 117.00), (200, 234.00), (500, 585.00), (1000, 1170.00)]
+            conversions: [(10, 11.70), (20, 23.40), (50, 58.50), (100, 117.00), (200, 234.00), (500, 585.00), (1000, 1170.00)],
+            isPro: true
         )
     }
 }
@@ -123,7 +125,8 @@ struct CurrencyProvider: TimelineProvider {
             // Use the lastUpdated from the cached pair - this reflects when rates were actually fetched
             date: pair.lastUpdated,
             currencyPair: pair,
-            conversions: conversions
+            conversions: conversions,
+            isPro: dataManager.isPro
         )
     }
 }
@@ -135,16 +138,42 @@ struct TiloWidgetEntryView: View {
     @Environment(\.widgetFamily) var family
     
     var body: some View {
-        switch family {
-        case .systemSmall:
-            SmallWidgetView(entry: entry)
-        case .systemMedium:
-            MediumWidgetView(entry: entry)
-        case .systemLarge:
-            LargeWidgetView(entry: entry)
-        default:
-            MediumWidgetView(entry: entry)
+        if entry.isPro {
+            switch family {
+            case .systemSmall:
+                SmallWidgetView(entry: entry)
+            case .systemMedium:
+                MediumWidgetView(entry: entry)
+            case .systemLarge:
+                LargeWidgetView(entry: entry)
+            default:
+                MediumWidgetView(entry: entry)
+            }
+        } else {
+            LockedWidgetView()
         }
+    }
+}
+
+// MARK: - Locked Widget (Free users)
+struct LockedWidgetView: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(.white.opacity(0.9))
+
+            Text("Tilo Pro")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white)
+
+            Text("Unlock widgets in the app")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundColor(.white.opacity(0.65))
+                .multilineTextAlignment(.center)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -441,11 +470,11 @@ struct TiloWidget: Widget {
                     .containerBackground(for: .widget) {
                         widgetGradient
                     }
-                    .widgetURL(URL(string: "tilo://widget-tap"))
+                    .widgetURL(URL(string: entry.isPro ? "tilo://widget-tap" : "tilo://pro"))
             } else {
                 TiloWidgetEntryView(entry: entry)
                     .background(widgetGradient)
-                    .widgetURL(URL(string: "tilo://widget-tap"))
+                    .widgetURL(URL(string: entry.isPro ? "tilo://widget-tap" : "tilo://pro"))
             }
         }
         .configurationDisplayName("Currency Converter")

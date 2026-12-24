@@ -81,6 +81,7 @@ struct ConversionTable: View {
     @State private var currentLevel: Int = 0 // 0 = base level, 1 = higher values
     @State private var slideOffset: CGFloat = 0 // For horizontal slide animation
     @State private var showWidgetGuide: Bool = false
+    @State private var entitlements = ProEntitlementManager.shared
     @StateObject private var exchangeService = ExchangeRateService.shared
     
     private let totalLevels = 2 // Number of pages (common, higher)
@@ -587,21 +588,28 @@ struct ConversionTable: View {
             Analytics.shared.track(Analytics.Event.widgetGuideOpened)
             showWidgetGuide = true
         }) {
-            Image(systemName: "plus.rectangle.on.rectangle")
-                .font(.title3)
-                .foregroundStyle(Color("grey100"))
-                .frame(width: 44, height: 44)
-                .glassEffect()
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
-                .clipShape(Circle())
-                .contentShape(Circle())
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "plus.rectangle.on.rectangle")
+                    .font(.title3)
+                    .foregroundStyle(Color("grey100"))
+                    .frame(width: 44, height: 44)
+                    .glassEffect()
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                    )
+                    .clipShape(Circle())
+                    .contentShape(Circle())
+
+                if !entitlements.isPro {
+                    ProBadge()
+                        .offset(x: 8, y: -6)
+                }
+            }
         }
         .buttonStyle(.plain)
         .shadow(color: .black.opacity(0.20), radius: 10, x: 0, y: 3)
-        .accessibilityLabel("Add Widget")
+        .accessibilityLabel(entitlements.isPro ? "Add Widget" : "Add Widget, Tilo Pro")
         .accessibilityHint("Double tap to learn how to add Tilo widget to your home screen")
     }
     
@@ -909,6 +917,8 @@ private struct DottedLineView: View {
 
 struct WidgetGuideView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var entitlements = ProEntitlementManager.shared
+    @State private var showPaywall = false
     
     private let steps: [(icon: String, title: String, description: String)] = [
         ("hand.tap", "Long press on Home Screen", "Touch and hold an empty area until your apps start to jiggle"),
@@ -927,9 +937,7 @@ struct WidgetGuideView: View {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
                         .foregroundColor(.white)
-                        .frame(width: 40, height: 40)
-                        .background(Color("grey800"))
-                        .background(.ultraThickMaterial)
+                        .frame(width: 44, height: 44)
                         .glassEffect()
                         .overlay(
                             Circle()
@@ -937,6 +945,8 @@ struct WidgetGuideView: View {
                         )
                         .clipShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
             }
             .padding(.horizontal, 24)
             .padding(.top, 16)
@@ -955,9 +965,14 @@ struct WidgetGuideView: View {
                     
                     // Header
                     VStack(spacing: 8) {
-                        Text("Add Tilo Widget")
-                            .font(.title2.bold())
-                            .foregroundColor(Color("grey100"))
+                        HStack(spacing: 8) {
+                            Text("Add Tilo Widget")
+                                .font(.title2.bold())
+                                .foregroundColor(Color("grey100"))
+                            if !entitlements.isPro {
+                                ProBadge()
+                            }
+                        }
                         
                         Text("Get quick currency conversions right on your Home Screen")
                             .font(.subheadline)
@@ -965,6 +980,34 @@ struct WidgetGuideView: View {
                             .multilineTextAlignment(.center)
                     }
                     .padding(.top, 48)
+
+                    if !entitlements.isPro {
+                        VStack(spacing: 10) {
+                            Text("Home Screen widgets are part of Tilo Pro.")
+                                .font(.subheadline)
+                                .foregroundColor(.white.opacity(0.8))
+                                .multilineTextAlignment(.center)
+
+                            Button {
+                                let generator = UIImpactFeedbackGenerator(style: .medium)
+                                generator.impactOccurred()
+                                showPaywall = true
+                            } label: {
+                                Text("Unlock Tilo Pro")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 16)
+                                    .frame(minHeight: 44)
+                                    .background(
+                                        Capsule()
+                                            .fill(TiloPurpleCTA.gradient)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Unlock Tilo Pro")
+                        }
+                        .padding(.top, 20)
+                    }
                     
                     // Steps
                     VStack(spacing: 28) {
@@ -990,6 +1033,7 @@ struct WidgetGuideView: View {
                     .font(.body.weight(.semibold))
                     .foregroundColor(Color("grey100"))
                     .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
                     .padding(.vertical, 16)
                     .background(
                         RoundedRectangle(cornerRadius: 12)
@@ -1005,6 +1049,12 @@ struct WidgetGuideView: View {
             .padding(.bottom, 24)
         }
         .background(Color("grey800"))
+        .accessibilityAddTraits(.isModal)
+        .sheet(isPresented: $showPaywall) {
+            TiloProPaywallView(source: "widget_guide")
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
     }
 }
 

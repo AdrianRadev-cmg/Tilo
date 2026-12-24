@@ -410,6 +410,11 @@ class ExchangeRateService: ObservableObject {
         }
     }
 
+    /// USD-based rates already fetched for Pair, if the cache is populated.
+    func cachedUSDRates() -> [String: Double]? {
+        cachedRates?.rates
+    }
+
     func getRate(from: String, to: String) async -> Double? {
         debugLog("🔍 Getting rate: \(from) → \(to)")
         do {

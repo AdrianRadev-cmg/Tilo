@@ -31,10 +31,16 @@ struct WidgetDiscoveryNudgeView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.white)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if state == .proLocked {
+                            ProBadge()
+                        }
+                    }
 
                     Text(message)
                         .font(.footnote)
@@ -106,8 +112,7 @@ struct WidgetDiscoveryNudgeView: View {
         case .freeDiscovery, .grandfathered, .proUnlocked:
             return "Show me how"
         case .proLocked:
-            // PR 3 can swap this CTA for the paywall without changing layout.
-            return "Show me how"
+            return "Unlock Tilo Pro"
         }
     }
 
@@ -142,7 +147,7 @@ struct WidgetDiscoveryNudgeView: View {
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel(primaryButtonTitle)
-        .accessibilityHint("Double tap to learn how to add the Tilo widget")
+        .accessibilityHint(state == .proLocked ? "Double tap to unlock Tilo Pro" : "Double tap to learn how to add the Tilo widget")
     }
 
     private var secondaryButton: some View {

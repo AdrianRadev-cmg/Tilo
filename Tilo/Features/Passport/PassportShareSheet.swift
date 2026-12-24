@@ -34,13 +34,10 @@ struct PassportShareSheet: View {
                         .font(.body.weight(.semibold))
                         .foregroundColor(.white)
                         .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                        .contentShape(Circle())
+                        .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(TiloPressableButtonStyle())
-                .background(
-                    Circle()
-                        .glassEffect()
-                )
                 .accessibilityLabel("Close share passport")
             }
             .padding(.horizontal, 16)

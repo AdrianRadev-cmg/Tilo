@@ -159,15 +159,39 @@ enum CurrencyPassportFormat {
     }
 
     static func latestLine(code: String, date: Date) -> String {
-        "Latest · \(code) on \(dayMonthFormatter.string(from: date))"
+        "Latest · \(code) on \(dayMonth(date))"
     }
 
     static func metadataDateRate(date: Date, rate: Double) -> String {
-        "\(monthYearFormatter.string(from: date)) · \(compactRate(rate))"
+        "\(monthYear(date)) · \(compactRate(rate))"
     }
 
     static func longDate(_ date: Date) -> String {
-        longDateFormatter.string(from: date)
+        date.formatted(
+            Date.FormatStyle()
+                .day()
+                .month(.abbreviated)
+                .year()
+                .locale(locale)
+        )
+    }
+
+    static func dayMonth(_ date: Date) -> String {
+        date.formatted(
+            Date.FormatStyle()
+                .day()
+                .month(.abbreviated)
+                .locale(locale)
+        )
+    }
+
+    static func monthYear(_ date: Date) -> String {
+        date.formatted(
+            Date.FormatStyle()
+                .month(.abbreviated)
+                .year()
+                .locale(locale)
+        )
     }
 
     static func compactRate(_ rate: Double) -> String {
@@ -214,27 +238,6 @@ enum CurrencyPassportFormat {
         }
         return "0.0%"
     }
-
-    private static let dayMonthFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.dateFormat = "d MMM"
-        return formatter
-    }()
-
-    private static let monthYearFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.dateFormat = "MMM yyyy"
-        return formatter
-    }()
-
-    private static let longDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.dateFormat = "d MMM yyyy"
-        return formatter
-    }()
 }
 
 // MARK: - Canvas

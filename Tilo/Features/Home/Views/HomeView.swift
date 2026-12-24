@@ -379,7 +379,6 @@ struct HomeView: View {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.impactOccurred()
         presentStampToast(code: unlock.currencyCode)
-        passport.consumeLatestUnlock()
     }
 
     private func presentStampToast(code: String) {
@@ -398,6 +397,11 @@ struct HomeView: View {
     private func applyPassportConvertRequest() {
         guard let code = passport.consumeConvertRequest() else { return }
         guard let currency = Currency.mockData.first(where: { $0.code == code }) else { return }
+        if fromCurrencyCode == currency.code {
+            fromCurrencyCode = toCurrencyCode
+            fromCurrencyName = toCurrencyName
+            fromFlagEmoji = toFlagEmoji
+        }
         toCurrencyCode = currency.code
         toCurrencyName = currency.name
         toFlagEmoji = currency.flag
@@ -1083,7 +1087,7 @@ struct HomeView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(
-                Capsule()
+                Color.clear
                     .glassEffect(in: .capsule)
             )
             .accessibilityAddTraits(.isStaticText)

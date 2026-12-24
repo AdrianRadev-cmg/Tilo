@@ -112,11 +112,13 @@ private struct MultiCurrencyRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .title2) private var amountSize: CGFloat = 24
     @State private var swipeOffset: CGFloat = 0
+    @State private var swipeAxisLocked = false
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if canRemove {
+            if canRemove && swipeOffset < 0 {
                 Button(action: deleteRow) {
                     Image(systemName: "trash.fill")
                         .font(.body.weight(.semibold))
@@ -128,10 +130,19 @@ private struct MultiCurrencyRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Remove \(currency.code)")
+                .accessibilityHidden(swipeOffset == 0)
+                .allowsHitTesting(swipeOffset < 0)
             }
 
             rowContent
-                .background(isActive ? Color.white.opacity(0.06) : Color.clear)
+                .background {
+                    ZStack {
+                        PaywallPalette.offerFill
+                        if isActive {
+                            Color.white.opacity(0.06)
+                        }
+                    }
+                }
                 .overlay(alignment: .leading) {
                     if isActive {
                         Capsule()
@@ -166,18 +177,14 @@ private struct MultiCurrencyRow: View {
         .accessibilityLabel(accessibilitySummary)
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .accessibilityAction(named: "Change currency", onChangeCurrency)
-        .accessibilityAction(named: "Move up") {
-            guard canReorder else { return }
-            model.moveUp(index)
-        }
-        .accessibilityAction(named: "Move down") {
-            guard canReorder else { return }
-            model.moveDown(index)
-        }
-        .accessibilityAction(named: "Remove \(currency.code)") {
-            guard canRemove else { return }
-            deleteRow()
-        }
+        .modifier(RowAccessibilityActionsModifier(
+            canReorder: canReorder,
+            canRemove: canRemove,
+            code: currency.code,
+            onMoveUp: { model.moveUp(index) },
+            onMoveDown: { model.moveDown(index) },
+            onRemove: deleteRow
+        ))
     }
 
     private var rowContent: some View {
@@ -241,7 +248,7 @@ private struct MultiCurrencyRow: View {
                             onEdited()
                         }
                     ),
-                    font: .monospacedDigitSystemFont(ofSize: 24, weight: .semibold),
+                    font: .monospacedDigitSystemFont(ofSize: amountSize, weight: .semibold),
                     textColor: .white,
                     keyboardType: .decimalPad,
                     textAlignment: .right,
@@ -255,17 +262,20 @@ private struct MultiCurrencyRow: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(model.formattedAmount(for: currency.code))
-                                .font(.system(size: 24, weight: .semibold))
+                                .font(.system(size: amountSize, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(isActive ? Color.white : Color.white.opacity(0.90))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.65)
-                            if !isActive {
-                                Rectangle()
-                                    .fill(Color.white.opacity(0.16))
-                                    .frame(height: 1)
-                                    .padding(.top, 2)
-                            }
+                                .fixedSize(horizontal: true, vertical: false)
+                                .overlay(alignment: .bottom) {
+                                    if !isActive {
+                                        Rectangle()
+                                            .fill(Color.white.opacity(0.16))
+                                            .frame(height: 1)
+                                            .offset(y: 2)
+                                    }
+                                }
                         }
                         .frame(minHeight: 44, alignment: .trailing)
 
@@ -289,6 +299,12 @@ private struct MultiCurrencyRow: View {
     private var swipeGesture: some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { value in
+                let horizontal = abs(value.translation.width)
+                let vertical = abs(value.translation.height)
+                if !swipeAxisLocked {
+                    guard horizontal > vertical * 1.5 else { return }
+                    swipeAxisLocked = true
+                }
                 let translation = value.translation.width
                 guard translation < 0 else {
                     swipeOffset = 0
@@ -302,6 +318,8 @@ private struct MultiCurrencyRow: View {
                 }
             }
             .onEnded { value in
+                defer { swipeAxisLocked = false }
+                guard swipeAxisLocked else { return }
                 if value.translation.width < -140 {
                     let generator = UINotificationFeedbackGenerator()
                     generator.notificationOccurred(.warning)
@@ -339,6 +357,36 @@ private struct MultiCurrencyRow: View {
             swipeOffset = 0
         }
         onEdited()
+    }
+}
+
+private struct RowAccessibilityActionsModifier: ViewModifier {
+    let canReorder: Bool
+    let canRemove: Bool
+    let code: String
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+    let onRemove: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(OptionalAccessibilityAction(enabled: canReorder, name: "Move up", action: onMoveUp))
+            .modifier(OptionalAccessibilityAction(enabled: canReorder, name: "Move down", action: onMoveDown))
+            .modifier(OptionalAccessibilityAction(enabled: canRemove, name: "Remove \(code)", action: onRemove))
+    }
+}
+
+private struct OptionalAccessibilityAction: ViewModifier {
+    let enabled: Bool
+    let name: String
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: name, action)
+        } else {
+            content
+        }
     }
 }
 

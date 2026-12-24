@@ -97,9 +97,17 @@ final class MultiCurrencyModel {
         if let currentValue = converted[currency.code] {
             activeAmount = currentValue
             amountText = Self.formatAmount(currentValue, code: currency.code)
+        } else {
+            activeAmount = 0
+            amountText = ""
         }
         activeCode = currency.code
         recalculate()
+    }
+
+    func seedCachedRates() {
+        guard let cached = exchangeService.cachedUSDRates(), !cached.isEmpty else { return }
+        applyRates(cached)
     }
 
     func setActiveAmount(_ amount: Double) {

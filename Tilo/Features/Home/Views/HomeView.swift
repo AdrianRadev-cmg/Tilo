@@ -533,6 +533,11 @@ struct HomeView: View {
             toCurrencyName = replacement.name
             toFlagEmoji = replacement.flag
         }
+        if multiModel.activeCode == toCurrencyCode {
+            toAmount = multiModel.activeAmount
+        } else if let convertedTo = multiModel.converted[toCurrencyCode] {
+            toAmount = convertedTo
+        }
         saveCurrencyState()
     }
 
@@ -910,6 +915,7 @@ struct HomeView: View {
                     }
                     .simultaneousGesture(
                         DragGesture().onChanged { _ in
+                            guard converterMode != .multi else { return }
                             hideKeyboard()
                         }
                     )
@@ -951,14 +957,19 @@ struct HomeView: View {
                 .presentationDragIndicator(.visible)
             }
             .onChange(of: converterMode) { _, newMode in
-                guard newMode == .multi else { return }
-                multiModel.syncFromPair(
-                    baseCode: fromCurrencyCode,
-                    targetCode: toCurrencyCode,
-                    amount: fromAmount,
-                    isPro: entitlements.isPro
-                )
-                Task { await multiModel.refreshRates() }
+                if newMode == .multi {
+                    multiModel.syncFromPair(
+                        baseCode: fromCurrencyCode,
+                        targetCode: toCurrencyCode,
+                        amount: fromAmount,
+                        isPro: entitlements.isPro
+                    )
+                    multiModel.seedCachedRates()
+                    Task { await multiModel.refreshRates() }
+                } else {
+                    syncPairFromMulti()
+                    Task { await updateConversion() }
+                }
             }
             
             // Price guide Tab

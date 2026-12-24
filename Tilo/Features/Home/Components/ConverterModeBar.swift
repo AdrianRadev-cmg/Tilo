@@ -86,12 +86,14 @@ struct ConverterModePill: View {
                         }
                 }
                 .buttonStyle(.plain)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
                 .accessibilityLabel("\(option.rawValue) mode")
                 .accessibilityAddTraits(mode == option ? .isSelected : [])
             }
         }
         .padding(3)
-        .frame(height: 34)
+        .frame(minHeight: 34)
         .background {
             if reduceTransparency {
                 Capsule()

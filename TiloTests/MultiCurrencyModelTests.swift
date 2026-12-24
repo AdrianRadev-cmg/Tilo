@@ -52,6 +52,19 @@ final class MultiCurrencyModelTests: XCTestCase {
         XCTAssertEqual(PaywallPresenter.shared.source, "multi_currency")
     }
 
+    func testMakeActiveClearsAmountWhenConvertedValueIsMissing() {
+        let model = MultiCurrencyModel(defaults: freshDefaults())
+        model.syncFromPair(baseCode: "GBP", targetCode: "EUR", amount: 100, isPro: false)
+        model.currencies = ["GBP", "JPY"].compactMap { MultiCurrencyModel.currency(for: $0) }
+        model.applyRates(["GBP": 1.0])
+
+        model.makeActive(MultiCurrencyModel.currency(for: "JPY")!)
+
+        XCTAssertEqual(model.activeCode, "JPY")
+        XCTAssertEqual(model.activeAmount, 0)
+        XCTAssertEqual(model.amountText, "")
+    }
+
     func testMagnitudeAwareRateFormatting() {
         XCTAssertEqual(MultiCurrencyModel.formatUnitRate(194.2), "194.20")
         XCTAssertEqual(MultiCurrencyModel.formatUnitRate(1.2745), "1.2745")

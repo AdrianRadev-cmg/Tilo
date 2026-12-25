@@ -167,7 +167,9 @@ struct HomeView: View {
     @State private var hasTrackedWidgetNudgeShown: Bool = false
     @State private var showCameraScanner: Bool = false
     @State private var showBanknoteStack: Bool = false
+    @State private var showTerminalCheck: Bool = false
     @State private var passport = CurrencyPassportStore.shared
+    @State private var cardFeeSettings = CardFeeSettings.shared
     @State private var stampToastCode: String?
     @State private var stampToastGeneration = 0
     
@@ -472,7 +474,7 @@ struct HomeView: View {
     }
     
     @discardableResult
-    private func updateConversion() async -> Bool {
+    private func updateConversion(trackAnalytics: Bool = true) async -> Bool {
         // Don't update if bottom card is being edited
         guard !isEditingBottomCard else { return false }
         
@@ -487,15 +489,16 @@ struct HomeView: View {
             
             // Convert amount from top card to bottom card
             if let converted = await exchangeService.convert(amount: fromAmount, from: fromCurrencyCode, to: toCurrencyCode) {
-                toAmount = converted
+                toAmount = feeAdjustedConvertedAmount(converted, destinationCode: toCurrencyCode)
                 didConvert = true
                 
-                // Track conversion
-                Analytics.shared.track(Analytics.Event.conversionPerformed, with: [
-                    "from_currency": fromCurrencyCode,
-                    "to_currency": toCurrencyCode,
-                    "amount": fromAmount
-                ])
+                if trackAnalytics {
+                    Analytics.shared.track(Analytics.Event.conversionPerformed, with: [
+                        "from_currency": fromCurrencyCode,
+                        "to_currency": toCurrencyCode,
+                        "amount": fromAmount
+                    ])
+                }
             }
             
             // Update widget with new rate
@@ -529,7 +532,11 @@ struct HomeView: View {
             rateLastFetched = Date() // Track when rate was actually fetched
             
             // Convert amount from bottom card to top card (reverse)
-            if let converted = await exchangeService.convert(amount: toAmount, from: toCurrencyCode, to: fromCurrencyCode) {
+            if let converted = await exchangeService.convert(
+                amount: midMarketAmount(fromDisplayed: toAmount, displayedCode: toCurrencyCode),
+                from: toCurrencyCode,
+                to: fromCurrencyCode
+            ) {
                 fromAmount = converted
                 didConvert = true
             }
@@ -686,12 +693,8 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
                 .contentShape(Circle())
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Scan a price")
@@ -706,16 +709,106 @@ struct HomeView: View {
                 .font(.body.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .overlay(
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
-                )
                 .contentShape(Circle())
+                .background(headerGlassCircle)
         }
         .buttonStyle(TiloPressableButtonStyle())
         .accessibilityLabel("Pocket notes")
         .accessibilityHint("Double tap to view banknotes for the current currency")
+    }
+
+    private var headerGlassCircle: some View {
+        Color.clear
+            .glassEffect(
+                .regular.tint(Color.white.opacity(0.12)),
+                in: .circle
+            )
+    }
+
+    private var markupShieldButton: some View {
+        Button {
+            showTerminalCheck = true
+        } label: {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.body.weight(.semibold))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .background(headerGlassCircle)
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Markup Shield")
+        .accessibilityHint("Double tap to check an ATM or card terminal quote")
+    }
+
+    private var cardFeePill: some View {
+        Button {
+            showTerminalCheck = true
+        } label: {
+            Text(cardFeeSettings.homePillLabel)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Capsule())
+                .background(
+                    Color.clear
+                        .glassEffect(
+                            .regular.tint(Color.white.opacity(0.10)),
+                            in: .capsule
+                        )
+                )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel(cardFeeSettings.homePillLabel)
+        .accessibilityHint("Double tap to open Markup Shield")
+    }
+
+    private var markupTrip: MarkupShieldTrip {
+        MarkupShieldTrip.resolve(
+            fromCode: fromCurrencyCode,
+            toCode: toCurrencyCode,
+            fromAmount: fromAmount,
+            toAmount: displayedLocalAmountForTrip,
+            fromToRate: exchangeRate,
+            localeHomeCode: LocaleCurrencyDefaults.getHomeCurrency().code
+        )
+    }
+
+    /// Local amount for Terminal Check, undoing any converter fee so the
+    /// sheet starts from the mid-market local total.
+    private var displayedLocalAmountForTrip: Double {
+        let localeHome = LocaleCurrencyDefaults.getHomeCurrency().code
+        if fromCurrencyCode != localeHome && toCurrencyCode == localeHome {
+            return fromAmount
+        }
+        return midMarketAmount(fromDisplayed: toAmount, displayedCode: toCurrencyCode)
+    }
+
+    private var converterFeePercent: Double {
+        cardFeeSettings.appliesFeeToMainConverter ? cardFeeSettings.feePercent : 0
+    }
+
+    private func feeAdjustedConvertedAmount(_ midMarketAmount: Double, destinationCode: String) -> Double {
+        MarkupShieldCalculator.applyConverterFee(
+            midMarketConverted: midMarketAmount,
+            feePercent: converterFeePercent,
+            destinationIsHome: destinationCode == LocaleCurrencyDefaults.getHomeCurrency().code
+        )
+    }
+
+    private func midMarketAmount(fromDisplayed displayed: Double, displayedCode: String) -> Double {
+        MarkupShieldCalculator.midMarketAmountBeforeFee(
+            displayed: displayed,
+            feePercent: converterFeePercent,
+            displayedIsHomeCost: displayedCode == LocaleCurrencyDefaults.getHomeCurrency().code
+        )
+    }
+
+    private func refreshConversionForFeeChange() {
+        Task {
+            _ = await updateConversion(trackAnalytics: false)
+        }
     }
     
     var body: some View {
@@ -741,12 +834,18 @@ struct HomeView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
                         HStack(alignment: .center, spacing: 12) {
-                            if !networkMonitor.isConnected {
-                                OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
+                            VStack(alignment: .leading, spacing: 8) {
+                                if !networkMonitor.isConnected {
+                                    OfflineIndicatorChip(lastUpdated: exchangeService.lastUpdated)
+                                }
+                                if cardFeeSettings.appliesFeeToMainConverter {
+                                    cardFeePill
+                                }
                             }
                             Spacer(minLength: 8)
                             GlassEffectContainer(spacing: 8) {
                                 HStack(spacing: 8) {
+                                    markupShieldButton
                                     banknoteButton
                                     cameraScannerButton
                                 }
@@ -965,7 +1064,7 @@ struct HomeView: View {
             .overlay(alignment: .top) {
                 if let stampToastCode {
                     stampToastPill(code: stampToastCode)
-                        .padding(.top, 8)
+                        .padding(.top, 60)
                         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                         .allowsHitTesting(false)
                 }
@@ -1016,6 +1115,31 @@ struct HomeView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .accessibilityAddTraits(.isModal)
+            }
+            .sheet(isPresented: $showTerminalCheck, onDismiss: refreshConversionForFeeChange) {
+                TerminalCheckSheet(
+                    homeCode: markupTrip.homeCode,
+                    localCode: markupTrip.localCode,
+                    initialLocalAmount: markupTrip.localAmount,
+                    initialMidMarketRate: markupTrip.midMarketRateLocalToHome,
+                    onClose: { showTerminalCheck = false }
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .accessibilityAddTraits(.isModal)
+            }
+            .onChange(of: cardFeeSettings.includeFeeInMainConverter) { _, _ in
+                refreshConversionForFeeChange()
+            }
+            .onChange(of: cardFeeSettings.preset) { _, _ in
+                if cardFeeSettings.includeFeeInMainConverter {
+                    refreshConversionForFeeChange()
+                }
+            }
+            .onChange(of: cardFeeSettings.customPercent) { _, _ in
+                if cardFeeSettings.includeFeeInMainConverter {
+                    refreshConversionForFeeChange()
+                }
             }
             
             MultiCurrencyView()

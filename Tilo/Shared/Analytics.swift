@@ -226,6 +226,10 @@ extension Analytics {
         static let banknoteStackOpened = "banknote_stack_opened"
         static let banknoteTotalApplied = "banknote_total_applied"
         static let walletPassRequested = "wallet_pass_requested"
+
+        // Markup Shield / Terminal Check
+        static let terminalCheckEvaluated = "terminal_check_evaluated"
+        static let cardFeePresetChanged = "card_fee_preset_changed"
     }
 }
 
@@ -363,6 +367,27 @@ extension Analytics {
         track(Event.walletPassRequested, with: [
             "from_currency": fromCurrency,
             "to_currency": toCurrency
+        ])
+    }
+
+    func trackTerminalCheckEvaluated(
+        localCurrency: String,
+        homeCurrency: String,
+        feePercent: Double,
+        verdict: String
+    ) {
+        track(Event.terminalCheckEvaluated, with: [
+            "local_currency": localCurrency,
+            "home_currency": homeCurrency,
+            "fee_percent": feePercent,
+            "verdict": verdict
+        ])
+    }
+
+    func trackCardFeePresetChanged(preset: String, feePercent: Double) {
+        track(Event.cardFeePresetChanged, with: [
+            "preset": preset,
+            "fee_percent": feePercent
         ])
     }
 }

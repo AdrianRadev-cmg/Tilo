@@ -73,11 +73,18 @@ struct CurrencyStampView: View {
     private var scale: CGFloat { width / 132 }
 
     private var bezelWidth: CGFloat {
-        max(3.5, width * 0.055)
+        min(6.5, max(3.0, width * 0.036))
     }
 
     private var silhouette: StampSilhouetteShape {
         StampSilhouetteShape(silhouette: appearance.silhouette, scale: scale)
+    }
+
+    private var innerSilhouette: AnyShape {
+        if appearance.silhouette == .perforatedPostage {
+            return AnyShape(RoundedRectangle(cornerRadius: 6 * scale, style: .continuous))
+        }
+        return AnyShape(silhouette)
     }
 
     var body: some View {
@@ -127,7 +134,7 @@ struct CurrencyStampView: View {
 
     private var enamelFace: some View {
         ZStack {
-            silhouette
+            innerSilhouette
                 .fill(
                     LinearGradient(
                         colors: [palette.enamelTop, palette.enamelBottom],
@@ -135,7 +142,7 @@ struct CurrencyStampView: View {
                         endPoint: .bottomTrailing
                     )
                 )
-            silhouette
+            innerSilhouette
                 .fill(
                     RadialGradient(
                         colors: [Color.white.opacity(0.16), Color.clear],
@@ -144,7 +151,7 @@ struct CurrencyStampView: View {
                         endRadius: width * 0.55
                     )
                 )
-            silhouette
+            innerSilhouette
                 .stroke(Color.black.opacity(0.35), lineWidth: 1.1)
 
             specularSheen
@@ -153,21 +160,17 @@ struct CurrencyStampView: View {
                 .padding(width * 0.12)
             stampContents
         }
-        .clipShape(silhouette)
+        .clipShape(innerSilhouette)
     }
 
     private var specularSheen: some View {
-        silhouette
+        Rectangle()
             .fill(
                 LinearGradient(
                     colors: [Color.white.opacity(0.26), Color.white.opacity(0.0)],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-            )
-            .offset(
-                x: specularShift.width * 0.18,
-                y: specularShift.height * 0.18
             )
             .mask(
                 Ellipse()
@@ -179,7 +182,7 @@ struct CurrencyStampView: View {
     }
 
     private var microRing: some View {
-        silhouette
+        innerSilhouette
             .stroke(
                 Color.white.opacity(0.28),
                 style: StrokeStyle(lineWidth: 0.75, dash: [2.4 * scale, 2.2 * scale])
@@ -252,78 +255,82 @@ struct StampMicroMotif: View {
     var body: some View {
         Canvas { context, size in
             let rect = CGRect(origin: .zero, size: size)
+            let u = min(size.width, size.height) / 100
             var path = Path()
-            switch currencyCode.uppercased() {
+            let code = currencyCode.uppercased()
+            switch code {
             case "JPY":
-                path.addArc(center: CGPoint(x: rect.midX, y: rect.midY + 6), radius: min(size.width, size.height) * 0.28, startAngle: .degrees(200), endAngle: .degrees(-20), clockwise: false)
-                path.move(to: CGPoint(x: rect.midX - 16, y: rect.midY + 10))
-                path.addLine(to: CGPoint(x: rect.midX + 16, y: rect.midY + 10))
+                path.addArc(center: CGPoint(x: rect.midX, y: rect.midY + 6 * u), radius: 28 * u, startAngle: .degrees(200), endAngle: .degrees(-20), clockwise: false)
+                path.move(to: CGPoint(x: rect.midX - 16 * u, y: rect.midY + 10 * u))
+                path.addLine(to: CGPoint(x: rect.midX + 16 * u, y: rect.midY + 10 * u))
             case "GBP":
                 for index in 0..<8 {
-                    let inset = CGFloat(index) * 3.2
-                    path.addEllipse(in: rect.insetBy(dx: 10 + inset, dy: 12 + inset * 0.7))
+                    let inset = CGFloat(index) * 3.2 * u
+                    path.addEllipse(in: rect.insetBy(dx: 10 * u + inset, dy: 12 * u + inset * 0.7))
                 }
             case "THB":
-                path.addArc(center: CGPoint(x: rect.midX, y: rect.midY + 4), radius: 14, startAngle: .degrees(200), endAngle: .degrees(-20), clockwise: false)
-                path.addArc(center: CGPoint(x: rect.midX - 10, y: rect.midY + 2), radius: 10, startAngle: .degrees(210), endAngle: .degrees(20), clockwise: false)
-                path.addArc(center: CGPoint(x: rect.midX + 10, y: rect.midY + 2), radius: 10, startAngle: .degrees(160), endAngle: .degrees(-30), clockwise: false)
+                path.addArc(center: CGPoint(x: rect.midX, y: rect.midY + 4 * u), radius: 14 * u, startAngle: .degrees(200), endAngle: .degrees(-20), clockwise: false)
+                path.addArc(center: CGPoint(x: rect.midX - 10 * u, y: rect.midY + 2 * u), radius: 10 * u, startAngle: .degrees(210), endAngle: .degrees(20), clockwise: false)
+                path.addArc(center: CGPoint(x: rect.midX + 10 * u, y: rect.midY + 2 * u), radius: 10 * u, startAngle: .degrees(160), endAngle: .degrees(-30), clockwise: false)
             case "EUR":
                 for index in 0..<12 {
                     let angle = Double(index) / 12 * .pi * 2 - .pi / 2
                     let point = CGPoint(
-                        x: rect.midX + CGFloat(cos(angle)) * min(size.width, size.height) * 0.32,
-                        y: rect.midY + CGFloat(sin(angle)) * min(size.width, size.height) * 0.32
+                        x: rect.midX + CGFloat(cos(angle)) * 32 * u,
+                        y: rect.midY + CGFloat(sin(angle)) * 32 * u
                     )
-                    path.addEllipse(in: CGRect(x: point.x - 1.4, y: point.y - 1.4, width: 2.8, height: 2.8))
+                    path.addEllipse(in: CGRect(x: point.x - 1.4 * u, y: point.y - 1.4 * u, width: 2.8 * u, height: 2.8 * u))
                 }
             case "USD":
-                path.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: min(size.width, size.height) * 0.30, startAngle: .degrees(200), endAngle: .degrees(-20), clockwise: false)
+                path.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: 30 * u, startAngle: .degrees(200), endAngle: .degrees(-20), clockwise: false)
             case "CHF":
-                let arm: CGFloat = 11
-                path.addRect(CGRect(x: rect.midX - 3, y: rect.midY - arm, width: 6, height: arm * 2))
-                path.addRect(CGRect(x: rect.midX - arm, y: rect.midY - 3, width: arm * 2, height: 6))
+                let arm: CGFloat = 11 * u
+                path.addRect(CGRect(x: rect.midX - 3 * u, y: rect.midY - arm, width: 6 * u, height: arm * 2))
+                path.addRect(CGRect(x: rect.midX - arm, y: rect.midY - 3 * u, width: arm * 2, height: 6 * u))
             case "AED":
-                path.addArc(center: CGPoint(x: rect.midX + 4, y: rect.midY), radius: 14, startAngle: .degrees(40), endAngle: .degrees(320), clockwise: false)
+                path.addArc(center: CGPoint(x: rect.midX + 4 * u, y: rect.midY), radius: 14 * u, startAngle: .degrees(40), endAngle: .degrees(320), clockwise: false)
             case "SGD":
                 for index in 0..<5 {
                     let angle = Double(index) / 5 * .pi * 2 - .pi / 2
                     let point = CGPoint(
-                        x: rect.midX + CGFloat(cos(angle)) * 12,
-                        y: rect.midY + CGFloat(sin(angle)) * 12
+                        x: rect.midX + CGFloat(cos(angle)) * 12 * u,
+                        y: rect.midY + CGFloat(sin(angle)) * 12 * u
                     )
-                    path.addEllipse(in: CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8))
+                    path.addEllipse(in: CGRect(x: point.x - 4 * u, y: point.y - 4 * u, width: 8 * u, height: 8 * u))
                 }
             case "AUD":
                 let stars = [(-10.0, -8.0), (8.0, -10.0), (12.0, 4.0), (-2.0, 10.0)]
                 for star in stars {
-                    path.addEllipse(in: CGRect(x: rect.midX + star.0, y: rect.midY + star.1, width: 3.4, height: 3.4))
+                    path.addEllipse(in: CGRect(x: rect.midX + CGFloat(star.0) * u, y: rect.midY + CGFloat(star.1) * u, width: 3.4 * u, height: 3.4 * u))
                 }
             case "KRW":
-                path.addEllipse(in: CGRect(x: rect.midX - 12, y: rect.midY - 12, width: 24, height: 24))
-                path.move(to: CGPoint(x: rect.midX - 16, y: rect.midY - 16))
-                path.addLine(to: CGPoint(x: rect.midX - 8, y: rect.midY - 16))
-                path.move(to: CGPoint(x: rect.midX + 8, y: rect.midY + 16))
-                path.addLine(to: CGPoint(x: rect.midX + 16, y: rect.midY + 16))
+                path.addEllipse(in: CGRect(x: rect.midX - 12 * u, y: rect.midY - 12 * u, width: 24 * u, height: 24 * u))
+                path.move(to: CGPoint(x: rect.midX - 16 * u, y: rect.midY - 16 * u))
+                path.addLine(to: CGPoint(x: rect.midX - 8 * u, y: rect.midY - 16 * u))
+                path.move(to: CGPoint(x: rect.midX + 8 * u, y: rect.midY + 16 * u))
+                path.addLine(to: CGPoint(x: rect.midX + 16 * u, y: rect.midY + 16 * u))
             case "VND":
-                addStar(to: &path, center: CGPoint(x: rect.midX, y: rect.midY), radius: 13)
+                addStar(to: &path, center: CGPoint(x: rect.midX, y: rect.midY), radius: 13 * u)
             case "CAD":
-                path.move(to: CGPoint(x: rect.midX, y: rect.midY - 14))
-                path.addLine(to: CGPoint(x: rect.midX + 12, y: rect.midY))
-                path.addLine(to: CGPoint(x: rect.midX, y: rect.midY + 14))
-                path.addLine(to: CGPoint(x: rect.midX - 12, y: rect.midY))
+                path.move(to: CGPoint(x: rect.midX, y: rect.midY - 14 * u))
+                path.addLine(to: CGPoint(x: rect.midX + 12 * u, y: rect.midY))
+                path.addLine(to: CGPoint(x: rect.midX, y: rect.midY + 14 * u))
+                path.addLine(to: CGPoint(x: rect.midX - 12 * u, y: rect.midY))
                 path.closeSubpath()
             case "MXN":
                 for index in 0..<10 {
                     let angle = Double(index) / 10 * .pi * 2
-                    path.move(to: CGPoint(x: rect.midX + CGFloat(cos(angle)) * 8, y: rect.midY + CGFloat(sin(angle)) * 8))
-                    path.addLine(to: CGPoint(x: rect.midX + CGFloat(cos(angle)) * 16, y: rect.midY + CGFloat(sin(angle)) * 16))
+                    path.move(to: CGPoint(x: rect.midX + CGFloat(cos(angle)) * 8 * u, y: rect.midY + CGFloat(sin(angle)) * 8 * u))
+                    path.addLine(to: CGPoint(x: rect.midX + CGFloat(cos(angle)) * 16 * u, y: rect.midY + CGFloat(sin(angle)) * 16 * u))
                 }
             default:
-                path.addEllipse(in: rect.insetBy(dx: 12, dy: 14))
-                path.addEllipse(in: rect.insetBy(dx: 18, dy: 20))
+                path.addEllipse(in: rect.insetBy(dx: 12 * u, dy: 14 * u))
+                path.addEllipse(in: rect.insetBy(dx: 18 * u, dy: 20 * u))
             }
-            context.stroke(path, with: .color(color), lineWidth: 1)
-            context.fill(path, with: .color(color.opacity(0.35)))
+            context.stroke(path, with: .color(color), lineWidth: max(0.8, u))
+            if ["EUR", "CHF", "SGD", "AUD", "VND", "CAD"].contains(code) {
+                context.fill(path, with: .color(color.opacity(0.35)))
+            }
         }
         .allowsHitTesting(false)
     }

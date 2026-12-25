@@ -587,8 +587,7 @@ enum CurrencyPassportFormat {
             let tier = PassportCollectorTier.tier(for: count)
             let remaining = tier.currenciesRemaining(from: count)
             let nextName = tier.nextTier?.displayName ?? tier.displayName
-            let awayWord = remaining == 1 ? "away" : "away"
-            return "\(count) \(currencyWord) · \(remaining) \(awayWord) from \(nextName)"
+            return "\(count) \(currencyWord) · \(remaining) away from \(nextName)"
         }
     }
 

@@ -19,7 +19,7 @@ struct CurrencyStampDetailSheet: View {
     @State private var store = CurrencyPassportStore.shared
     @State private var currentRate: Double?
     @State private var isLoadingRate = false
-    @State private var tiltOffset: CGSize = .zero
+    @GestureState private var tiltOffset: CGSize = .zero
     @State private var isEditingNote = false
     @State private var draftNote = ""
     @State private var showDeleteConfirm = false
@@ -126,7 +126,7 @@ struct CurrencyStampDetailSheet: View {
             axis: (x: 1, y: 0, z: 0),
             perspective: 0.55
         )
-        .gesture(tiltGesture)
+        .simultaneousGesture(tiltGesture)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 22)
         .background(
@@ -159,15 +159,10 @@ struct CurrencyStampDetailSheet: View {
     }
 
     private var tiltGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
+        DragGesture(minimumDistance: 6)
+            .updating($tiltOffset) { value, state, _ in
                 guard !reduceMotion else { return }
-                tiltOffset = value.translation
-            }
-            .onEnded { _ in
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
-                    tiltOffset = .zero
-                }
+                state = value.translation
             }
     }
 
@@ -234,11 +229,11 @@ struct CurrencyStampDetailSheet: View {
     private var rateCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(liveStamp.isBackfilled && liveStamp.rateWhenStamped == 0 ? "Logged from past trip" : "Rate when stamped")
+                Text("Rate when stamped")
                     .font(.footnote)
                     .foregroundColor(PassportTheme.secondaryText)
-                if liveStamp.isBackfilled && liveStamp.rateWhenStamped == 0 {
-                    Text("Logged from past trip")
+                if liveStamp.rateWhenStamped == 0 {
+                    Text("Not recorded (past trip)")
                         .font(.headline)
                         .foregroundColor(PassportTheme.primaryText)
                 } else {

@@ -40,6 +40,7 @@ struct CurrencyPassportView: View {
     @State private var ghostPromptCode: String?
     @State private var ceremonyStamp: CurrencyStamp?
     @State private var shareYearOverride: Int??
+    @State private var regionScrollTick = 0
 
     private var currentYear: Int {
         Calendar(identifier: .gregorian).component(.year, from: Date())
@@ -83,22 +84,35 @@ struct CurrencyPassportView: View {
 
             VStack(spacing: 12) {
                 topBar
+                    .padding(.horizontal, 16)
                 yearStrip
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 14) {
-                        promoCard
-                        heroBento
-                        insightRow
-                        regionStrip
-                        stampContent
-                        ghostSection
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 14) {
+                            promoCard
+                                .padding(.horizontal, 16)
+                            heroBento
+                                .padding(.horizontal, 16)
+                            insightRow
+                                .padding(.horizontal, 16)
+                            regionStrip
+                                .id("regionFilter")
+                            stampContent
+                                .padding(.horizontal, 16)
+                            ghostSection
+                                .padding(.horizontal, 16)
+                        }
+                        .padding(.bottom, 16)
+                        .animation(filterAnimation, value: selectedYearFilter)
+                        .animation(filterAnimation, value: selectedRegion)
                     }
-                    .padding(.bottom, 16)
-                    .animation(filterAnimation, value: selectedYearFilter)
-                    .animation(filterAnimation, value: selectedRegion)
+                    .onChange(of: regionScrollTick) { _, _ in
+                        withAnimation(filterAnimation) {
+                            proxy.scrollTo("regionFilter", anchor: .top)
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 16)
 
@@ -205,7 +219,7 @@ struct CurrencyPassportView: View {
 
                 PassportGlassCircleButton(
                     systemName: "square.and.arrow.up",
-                    isEnabled: !visibleStamps.isEmpty,
+                    isEnabled: !yearScopedStamps.isEmpty,
                     label: "Share passport",
                     hint: "Double tap to preview and share your passport card"
                 ) {
@@ -233,6 +247,7 @@ struct CurrencyPassportView: View {
                 }
             }
         }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Passport year filter")
     }
@@ -312,12 +327,14 @@ struct CurrencyPassportView: View {
                 Image("PassportBooklet3D")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 72, height: 72)
-                    .rotationEffect(.degrees(-8))
+                    .frame(width: 96, height: 96)
+                    .rotationEffect(.degrees(-12))
+                    .offset(x: 10, y: 10)
                     .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 5)
                     .accessibilityHidden(true)
             }
             .padding(16)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .fill(PassportTheme.promoSurface)
@@ -455,7 +472,8 @@ struct CurrencyPassportView: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(store.stamps.isEmpty)
+            .disabled(yearScopedStamps.isEmpty)
+            .opacity(yearScopedStamps.isEmpty ? 0.4 : 1)
             .accessibilityLabel("All Currency Stats and Map")
         }
         .background(heroBackground)
@@ -509,6 +527,7 @@ struct CurrencyPassportView: View {
                     mostUsedCard
                     nextRegionCard
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -546,6 +565,7 @@ struct CurrencyPassportView: View {
             actionTitle: "Explore"
         ) {
             selectedRegion = region
+            regionScrollTick += 1
         }
     }
 
@@ -577,6 +597,8 @@ struct CurrencyPassportView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(yearScopedStamps.isEmpty)
+                .opacity(yearScopedStamps.isEmpty ? 0.4 : 1)
                 .accessibilityLabel("Share passport")
             }
             .padding(.horizontal, 14)
@@ -619,7 +641,7 @@ struct CurrencyPassportView: View {
             .accessibilityLabel(actionTitle)
         }
         .padding(.top, 8)
-        .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 168, maxHeight: .infinity, alignment: .topLeading)
         .background(
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
         )
@@ -653,6 +675,7 @@ struct CurrencyPassportView: View {
                 }
             }
         }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Travel region filter")
     }

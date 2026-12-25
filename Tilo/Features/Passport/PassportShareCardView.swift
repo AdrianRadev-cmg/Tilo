@@ -36,15 +36,15 @@ enum PassportShareAspect: String, CaseIterable, Identifiable {
     }
 
     var waistRatio: CGFloat {
-        self == .story ? 0.53 : 0.50
+        self == .story ? 0.53 : 0.46
     }
 
     var upperHeight: CGFloat {
-        self == .story ? 303 : 166
+        self == .story ? 303 : 152
     }
 
     var lowerHeight: CGFloat {
-        self == .story ? 269 : 166
+        self == .story ? 269 : 180
     }
 
     var flagLimit: Int {
@@ -122,9 +122,9 @@ struct PassportShareCardView: View {
                 lowerPage
                     .frame(height: aspect.lowerHeight)
             }
+            .overlay(foldCrease)
             .clipShape(booklet)
 
-            foldCrease
             flagRibbon
         }
         .overlay(
@@ -144,7 +144,7 @@ struct PassportShareCardView: View {
             .padding(.top, aspect == .story ? 28 : 18)
             .padding(.bottom, aspect == .story ? 28 : 18)
 
-            Text("£  ¥  €  ●  GBP  ●  ฿  $  CHF  ●  £  ¥  €")
+            Text("£  ¥  €  ●  \(homeCode)  ●  ฿  $  CHF  ●  £  ¥  €")
                 .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
                 .tracking(1.4)
                 .foregroundColor(tier.foil.opacity(0.48))
@@ -169,7 +169,7 @@ struct PassportShareCardView: View {
     private var lowerPage: some View {
         ZStack {
             isoWatermark
-            VStack(alignment: .leading, spacing: aspect == .story ? 10 : 6) {
+            VStack(alignment: .leading, spacing: aspect == .story ? 10 : 4) {
                 headerRow
                 statsGrid
                 Spacer(minLength: 4)
@@ -177,7 +177,7 @@ struct PassportShareCardView: View {
                 mrzFooter
             }
             .padding(.horizontal, aspect == .story ? 16 : 12)
-            .padding(.top, aspect == .story ? 18 : 12)
+            .padding(.top, aspect == .story ? 18 : 10)
             .padding(.bottom, aspect == .story ? 12 : 8)
         }
     }
@@ -211,7 +211,7 @@ struct PassportShareCardView: View {
     }
 
     private var statsGrid: some View {
-        VStack(alignment: .leading, spacing: aspect == .story ? 8 : 5) {
+        VStack(alignment: .leading, spacing: aspect == .story ? 8 : 4) {
             HStack(alignment: .top, spacing: 12) {
                 shareStat(label: "CURRENCIES", value: "\(currencyCount)", size: aspect == .story ? 24 : 18)
                 shareStat(label: "REGIONS", value: "\(regionCount)/5", size: aspect == .story ? 24 : 18)
@@ -348,9 +348,10 @@ struct PassportShareCardView: View {
             HStack(spacing: -5) {
                 ForEach(visible) { stamp in
                     Text(stamp.flag)
-                        .font(.system(size: aspect.flagSize * 0.52))
+                        .font(.system(size: aspect.flagSize * 0.78))
                         .frame(width: aspect.flagSize, height: aspect.flagSize)
                         .background(Circle().fill(Color(passportHex: "0D1322")))
+                        .clipShape(Circle())
                         .overlay(Circle().stroke(Color(passportHex: "0A0E18"), lineWidth: 1.5))
                 }
                 if overflow > 0 {

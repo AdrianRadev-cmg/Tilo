@@ -18,6 +18,7 @@ struct StampPressOverlay: View {
     @State private var ringProgress: CGFloat = 0.7
     @State private var ringOpacity: Double = 0
     @State private var visible = false
+    @State private var hasFinished = false
 
     var body: some View {
         ZStack {
@@ -58,7 +59,7 @@ struct StampPressOverlay: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            onFinished()
+            finishOnce()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(stamp.currencyCode) stamped, \(stamp.currencyName)")
@@ -77,7 +78,8 @@ struct StampPressOverlay: View {
                 pressed = true
             }
             try? await Task.sleep(nanoseconds: 950_000_000)
-            onFinished()
+            guard !Task.isCancelled else { return }
+            finishOnce()
             return
         }
 
@@ -87,14 +89,23 @@ struct StampPressOverlay: View {
         }
 
         try? await Task.sleep(nanoseconds: 140_000_000)
+        guard !Task.isCancelled else { return }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-        ringOpacity = 0.6
+        ringOpacity = 0.65
+        await Task.yield()
         withAnimation(.easeOut(duration: 0.35)) {
             ringProgress = 1.48
             ringOpacity = 0
         }
 
         try? await Task.sleep(nanoseconds: 810_000_000)
+        guard !Task.isCancelled else { return }
+        finishOnce()
+    }
+
+    private func finishOnce() {
+        guard !hasFinished else { return }
+        hasFinished = true
         onFinished()
     }
 }

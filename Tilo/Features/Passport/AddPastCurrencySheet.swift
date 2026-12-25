@@ -43,12 +43,23 @@ struct AddPastCurrencySheet: View {
         let year = calendar.component(.year, from: now)
         currentYear = year
         years = Array((2018...year).reversed())
-        _selectedMonth = State(initialValue: calendar.component(.month, from: now))
-        _selectedYear = State(initialValue: year)
+        var month = calendar.component(.month, from: now)
+        var yearValue = year
+        var note = ""
         if let preselectedCode,
-           let currency = Currency.mockData.first(where: { $0.code == preselectedCode.uppercased() }) {
+           let currency = Currency.allCurrenciesSorted.first(where: { $0.code == preselectedCode.uppercased() }) {
             _selected = State(initialValue: currency)
+            if let existing = CurrencyPassportStore.shared.stamp(for: currency.code) {
+                note = existing.tripNote ?? ""
+                yearValue = calendar.component(.year, from: existing.firstStampedAt)
+                month = calendar.component(.month, from: existing.firstStampedAt)
+            }
+        } else {
+            _selected = State(initialValue: nil)
         }
+        _selectedMonth = State(initialValue: month)
+        _selectedYear = State(initialValue: min(max(yearValue, 2018), year))
+        _tripNote = State(initialValue: note)
     }
 
     private var filteredCurrencies: [Currency] {
@@ -70,10 +81,21 @@ struct AddPastCurrencySheet: View {
         VStack(spacing: 16) {
             header
             if let selected {
-                selectedPreview(selected)
-                dateSection
-                noteSection
-                Spacer(minLength: 8)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        selectedPreview(selected)
+                        dateSection
+                        noteSection
+                    }
+                    .padding(.bottom, 12)
+                }
+            } else {
+                searchField
+                currencyList
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if selected != nil {
                 PassportLuminousPrimaryButton(
                     title: alreadyCollected ? "Update Stamp" : "Stamp Passport"
                 ) {
@@ -81,11 +103,9 @@ struct AddPastCurrencySheet: View {
                 }
                 .disabled(isSaving)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 20)
+                .padding(.bottom, 12)
+                .background(PassportTheme.entrySurface)
                 .accessibilityLabel(alreadyCollected ? "Update stamp" : "Stamp passport")
-            } else {
-                searchField
-                currencyList
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -133,6 +153,7 @@ struct AddPastCurrencySheet: View {
                 ForEach(filteredCurrencies) { currency in
                     Button {
                         selected = currency
+                        prefillExistingStamp(for: currency.code)
                     } label: {
                         HStack(spacing: 12) {
                             Text(currency.flag)
@@ -188,6 +209,7 @@ struct AddPastCurrencySheet: View {
                 Spacer()
                 Button("Change") {
                     selected = nil
+                    tripNote = ""
                 }
                 .font(.footnote.weight(.semibold))
                 .foregroundColor(PassportTheme.gold)
@@ -302,6 +324,17 @@ struct AddPastCurrencySheet: View {
                 .accessibilityLabel("Trip note, optional")
         }
         .padding(.horizontal, 16)
+    }
+
+    private func prefillExistingStamp(for code: String) {
+        guard let existing = store.stamp(for: code) else {
+            tripNote = ""
+            return
+        }
+        tripNote = existing.tripNote ?? ""
+        selectedYear = min(max(calendar.component(.year, from: existing.firstStampedAt), 2018), currentYear)
+        selectedMonth = calendar.component(.month, from: existing.firstStampedAt)
+        clampFutureDate()
     }
 
     private func monthName(_ month: Int) -> String {

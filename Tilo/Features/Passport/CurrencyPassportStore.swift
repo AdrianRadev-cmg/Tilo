@@ -23,6 +23,7 @@ final class CurrencyPassportStore {
     private(set) var latestUnlock: CurrencyPassportUnlock?
     /// Set by passport CTAs so Convert can adopt a currency.
     var requestedConvertCode: String?
+    private(set) var lastViewedPassportAt: Date?
 
     private let defaults: UserDefaults
     private let storageKey: String
@@ -31,6 +32,8 @@ final class CurrencyPassportStore {
     private enum Keys {
         static let stamps = "currencyPassport.stamps"
     }
+
+    private var lastViewedKey: String { "\(storageKey).lastViewedAt" }
 
     init(
         defaults: UserDefaults = .standard,
@@ -59,6 +62,27 @@ final class CurrencyPassportStore {
 
     var calendarYears: [Int] {
         Array(Set(stamps.map(\.calendarYear))).sorted()
+    }
+
+    var collectorTier: PassportCollectorTier {
+        PassportCollectorTier.tier(for: currencyCount)
+    }
+
+    var unseenStampCount: Int {
+        stamps.filter { stamp in
+            guard !stamp.isBackfilled else { return false }
+            guard let lastViewedPassportAt else { return true }
+            return stamp.firstStampedAt > lastViewedPassportAt
+        }.count
+    }
+
+    var homeCurrencyCode: String {
+        let quotes = stamps.map(\.quoteCurrencyCode)
+        let counts = Dictionary(grouping: quotes, by: { $0 }).mapValues(\.count)
+        return counts.max(by: { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value < rhs.value }
+            return lhs.key > rhs.key
+        })?.key ?? "GBP"
     }
 
     var spansMultipleYears: Bool {
@@ -135,6 +159,129 @@ final class CurrencyPassportStore {
         latestUnlock = nil
     }
 
+    /// Logs a currency from a past trip. Rate `0` is allowed when unknown.
+    @discardableResult
+    func addPastCurrency(
+        code: String,
+        name: String,
+        quoteCurrencyCode: String,
+        rate: Double = 0,
+        stampedAt: Date,
+        tripNote: String? = nil
+    ) -> CurrencyStamp {
+        let normalised = code.uppercased()
+        let cleanedNote = CurrencyPassportFormat.cleanedTripNote(tripNote)
+        let clampedDate = min(stampedAt, now())
+
+        if let index = stamps.firstIndex(where: { $0.currencyCode == normalised }) {
+            if let cleanedNote {
+                stamps[index].tripNote = cleanedNote
+            }
+            if clampedDate < stamps[index].firstStampedAt {
+                stamps[index].firstStampedAt = clampedDate
+            }
+            persist()
+            return stamps[index]
+        }
+
+        let stamp = CurrencyStamp(
+            currencyCode: normalised,
+            currencyName: name,
+            firstStampedAt: clampedDate,
+            lastConvertedAt: clampedDate,
+            conversionCount: 1,
+            rateWhenStamped: max(0, rate),
+            quoteCurrencyCode: quoteCurrencyCode,
+            tripNote: cleanedNote,
+            isBackfilled: true
+        )
+        stamps.append(stamp)
+        persist()
+        latestUnlock = CurrencyPassportUnlock(currencyCode: normalised, stampedAt: clampedDate)
+        return stamp
+    }
+
+    func updateTripNote(for code: String, note: String?) {
+        guard let index = stamps.firstIndex(where: { $0.currencyCode == code.uppercased() }) else { return }
+        stamps[index].tripNote = CurrencyPassportFormat.cleanedTripNote(note)
+        persist()
+    }
+
+    func deleteStamp(code: String) {
+        let normalised = code.uppercased()
+        stamps.removeAll { $0.currencyCode == normalised }
+        persist()
+    }
+
+    func markAllViewed(at date: Date? = nil) {
+        lastViewedPassportAt = date ?? now()
+        persistLastViewed()
+    }
+
+    func travelRegionsUnlocked(inYear year: Int?) -> Set<PassportTravelRegion> {
+        Set(stamps(inYear: year).map(\.travelRegion))
+    }
+
+    func regionProgress(_ region: PassportTravelRegion, inYear year: Int?) -> (stamped: Int, total: Int) {
+        let stamped = stamps(inYear: year).filter { $0.travelRegion == region }.count
+        return (stamped, max(region.flagshipCodes.count, stamped))
+    }
+
+    func topCurrency(inYear year: Int?) -> CurrencyStamp? {
+        stamps(inYear: year).max { lhs, rhs in
+            if lhs.conversionCount != rhs.conversionCount {
+                return lhs.conversionCount < rhs.conversionCount
+            }
+            return lhs.lastConvertedAt < rhs.lastConvertedAt
+        }
+    }
+
+    func rarestCurrency(inYear year: Int?) -> CurrencyStamp? {
+        let pool = stamps(inYear: year)
+        guard !pool.isEmpty else { return nil }
+        let topCode = pool.count > 1 ? topCurrency(inYear: year)?.currencyCode : nil
+        let candidates = pool.filter { $0.currencyCode != topCode }
+        let source = candidates.isEmpty ? pool : candidates
+        return source.min { lhs, rhs in
+            if lhs.conversionCount != rhs.conversionCount {
+                return lhs.conversionCount < rhs.conversionCount
+            }
+            return lhs.firstStampedAt < rhs.firstStampedAt
+        }
+    }
+
+    func ghostedDestinations(for region: PassportTravelRegion?, limit: Int = 6) -> [String] {
+        let collected = Set(stamps.map(\.currencyCode))
+        if let region {
+            return Array(region.flagshipCodes.filter { !collected.contains($0) }.prefix(limit))
+        }
+
+        var buckets = PassportTravelRegion.allCases.map { travelRegion in
+            travelRegion.flagshipCodes.filter { !collected.contains($0) }
+        }
+        var result: [String] = []
+        var index = 0
+        while result.count < limit {
+            var added = false
+            for bucketIndex in buckets.indices {
+                guard index < buckets[bucketIndex].count else { continue }
+                result.append(buckets[bucketIndex][index])
+                added = true
+                if result.count == limit { break }
+            }
+            if !added { break }
+            index += 1
+        }
+        return result
+    }
+
+    func nextIncompleteRegion(inYear year: Int?) -> PassportTravelRegion? {
+        PassportTravelRegion.allCases.first { region in
+            let progress = regionProgress(region, inYear: year)
+            return progress.stamped < region.flagshipCodes.count
+        }
+    }
+
     func requestConvert(to code: String) {
         requestedConvertCode = code
     }
@@ -148,15 +295,16 @@ final class CurrencyPassportStore {
     // MARK: - Persistence
 
     private func load() {
-        guard let data = defaults.data(forKey: storageKey) else {
+        if let data = defaults.data(forKey: storageKey) {
+            do {
+                stamps = try JSONDecoder().decode([CurrencyStamp].self, from: data)
+            } catch {
+                stamps = []
+            }
+        } else {
             stamps = []
-            return
         }
-        do {
-            stamps = try JSONDecoder().decode([CurrencyStamp].self, from: data)
-        } catch {
-            stamps = []
-        }
+        lastViewedPassportAt = defaults.object(forKey: lastViewedKey) as? Date
     }
 
     private func persist() {
@@ -166,5 +314,9 @@ final class CurrencyPassportStore {
         } catch {
             // Keep the in-memory collection if encoding fails.
         }
+    }
+
+    private func persistLastViewed() {
+        defaults.set(lastViewedPassportAt, forKey: lastViewedKey)
     }
 }

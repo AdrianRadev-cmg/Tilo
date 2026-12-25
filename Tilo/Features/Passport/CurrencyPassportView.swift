@@ -2,7 +2,7 @@
 //  CurrencyPassportView.swift
 //  Tilo
 //
-//  Flighty-grade Currency Passport booklet, editorial stamp cards, and share.
+//  Flighty-grade Currency Passport dashboard, 3D medallions, and share recap.
 //
 
 import SwiftUI
@@ -29,16 +29,33 @@ struct CurrencyPassportView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var selectedYearFilter: String = "all"
+    @State private var selectedRegion: PassportTravelRegion?
     @State private var selectedStamp: CurrencyStamp?
     @State private var showShareSheet = false
+    @State private var showAddPast = false
+    @State private var addPastPrefill: String?
+    @State private var ghostPromptCode: String?
+    @State private var ceremonyStamp: CurrencyStamp?
+    @State private var shareYearOverride: Int??
+
+    private var currentYear: Int {
+        Calendar(identifier: .gregorian).component(.year, from: Date())
+    }
 
     private var selectedYear: Int? {
         Int(selectedYearFilter)
     }
 
     private var visibleStamps: [CurrencyStamp] {
+        let yearFiltered = store.stamps(inYear: selectedYear)
+        guard let selectedRegion else { return yearFiltered }
+        return yearFiltered.filter { $0.travelRegion == selectedRegion }
+    }
+
+    private var yearScopedStamps: [CurrencyStamp] {
         store.stamps(inYear: selectedYear)
     }
 
@@ -49,8 +66,14 @@ struct CurrencyPassportView: View {
         return "ALL TIME"
     }
 
-    private var earliestYear: Int? {
-        store.stamps.map(\.calendarYear).min()
+    private var yearPills: [Int] {
+        var years = Set(store.calendarYears)
+        years.insert(currentYear)
+        return years.sorted(by: >)
+    }
+
+    private var displayTier: PassportCollectorTier {
+        store.collectorTier
     }
 
     var body: some View {
@@ -58,31 +81,32 @@ struct CurrencyPassportView: View {
             PassportTheme.canvas
                 .ignoresSafeArea()
 
-            VStack(spacing: 16) {
+            VStack(spacing: 12) {
                 topBar
+                yearStrip
                 ScrollView(showsIndicators: false) {
-                    VStack(spacing: 12) {
-                        PassportCoverHeaderCard(
-                            yearFilter: $selectedYearFilter,
-                            availableYears: store.calendarYears,
-                            summary: CurrencyPassportFormat.travellerSummary(
-                                currencies: visibleStamps.count,
-                                regions: store.regionCount(inYear: selectedYear),
-                                sinceYear: selectedYear ?? earliestYear
-                            )
-                        )
-
-                        statsTiles
-
+                    VStack(spacing: 14) {
+                        promoCard
+                        heroBento
+                        insightRow
+                        regionStrip
                         stampContent
+                        ghostSection
                     }
                     .padding(.bottom, 16)
                     .animation(filterAnimation, value: selectedYearFilter)
+                    .animation(filterAnimation, value: selectedRegion)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 16)
+
+            if let ceremonyStamp {
+                StampPressOverlay(stamp: ceremonyStamp) {
+                    self.ceremonyStamp = nil
+                }
+            }
         }
         .preferredColorScheme(.dark)
         .environment(\.locale, Locale(identifier: "en_GB"))
@@ -101,21 +125,55 @@ struct CurrencyPassportView: View {
             .accessibilityAddTraits(.isModal)
         }
         .sheet(isPresented: $showShareSheet) {
-            PassportShareSheet(
-                stamps: visibleStamps,
-                yearLabel: yearLabel,
-                currencyCount: visibleStamps.count,
-                regionCount: store.regionCount(inYear: selectedYear),
-                conversionCount: store.conversionCount(inYear: selectedYear),
-                onClose: { showShareSheet = false }
+            shareSheet
+        }
+        .sheet(isPresented: $showAddPast) {
+            AddPastCurrencySheet(
+                preselectedCode: addPastPrefill,
+                quoteCurrencyCode: store.homeCurrencyCode,
+                onStamped: { stamp in
+                    ceremonyStamp = stamp
+                    store.consumeLatestUnlock()
+                },
+                onClose: {
+                    showAddPast = false
+                    addPastPrefill = nil
+                }
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .accessibilityAddTraits(.isModal)
         }
+        .confirmationDialog(
+            ghostPromptCode.map { "Collect \($0)" } ?? "Collect currency",
+            isPresented: Binding(
+                get: { ghostPromptCode != nil },
+                set: { if !$0 { ghostPromptCode = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let code = ghostPromptCode {
+                Button("Log past trip with \(code)") {
+                    addPastPrefill = code
+                    showAddPast = true
+                    ghostPromptCode = nil
+                }
+                Button("Convert to \(code) now") {
+                    onConvertCurrency(code)
+                    ghostPromptCode = nil
+                    close()
+                }
+                Button("Cancel", role: .cancel) {
+                    ghostPromptCode = nil
+                }
+            }
+        }
         .onAppear {
-            if let code = store.latestUnlock?.currencyCode {
+            store.markAllViewed()
+            if let code = store.latestUnlock?.currencyCode ?? newlyUnlockedCode,
+               let stamp = store.stamp(for: code) {
                 newlyUnlockedCode = code
+                ceremonyStamp = stamp
             }
             store.consumeLatestUnlock()
         }
@@ -127,105 +185,543 @@ struct CurrencyPassportView: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 12) {
+            Text("Passport")
+                .font(.system(size: 30, weight: .bold))
+                .tracking(-0.6)
+                .foregroundColor(PassportTheme.primaryText)
+                .accessibilityAddTraits(.isHeader)
+
             Spacer(minLength: 8)
 
-            GlassEffectContainer(spacing: 12) {
-                HStack(spacing: 12) {
-                    if !store.stamps.isEmpty {
-                        glassIconButton(
-                            systemName: "square.and.arrow.up",
-                            label: "Share passport",
-                            hint: "Double tap to preview and share your passport card"
-                        ) {
-                            showShareSheet = true
-                        }
-                    }
+            HStack(spacing: 10) {
+                PassportGlassCircleButton(
+                    systemName: "plus",
+                    label: "Add past currency",
+                    hint: "Double tap to log a currency from a past trip"
+                ) {
+                    addPastPrefill = nil
+                    showAddPast = true
+                }
 
-                    glassIconButton(
-                        systemName: "xmark",
-                        label: "Close passport",
-                        hint: "Double tap to return to Settings"
-                    ) {
-                        close()
-                    }
+                PassportGlassCircleButton(
+                    systemName: "square.and.arrow.up",
+                    isEnabled: !visibleStamps.isEmpty,
+                    label: "Share passport",
+                    hint: "Double tap to preview and share your passport card"
+                ) {
+                    shareYearOverride = nil
+                    showShareSheet = true
+                }
+
+                PassportGlassCircleButton(
+                    systemName: "xmark",
+                    label: "Close passport",
+                    hint: "Double tap to return to Settings"
+                ) {
+                    close()
                 }
             }
         }
     }
 
-    private var statsTiles: some View {
-        let currencies = visibleStamps.count
-        let regions = store.regionCount(inYear: selectedYear)
-        let conversions = store.conversionCount(inYear: selectedYear)
+    private var yearStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                yearPill(title: "All-Time", value: "all")
+                ForEach(yearPills, id: \.self) { year in
+                    yearPill(title: String(year), value: String(year))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Passport year filter")
+    }
 
-        return Group {
+    private func yearPill(title: String, value: String) -> some View {
+        let selected = selectedYearFilter == value
+        return Button {
+            selectedYearFilter = value
+        } label: {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundColor(selected ? PassportTheme.primaryText : PassportTheme.secondaryText)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background {
+                    if selected {
+                        if reduceTransparency {
+                            Capsule()
+                                .fill(Color.white.opacity(0.14))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(displayTier.foil.opacity(0.65), lineWidth: 1)
+                                )
+                        } else {
+                            Color.clear
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .overlay(
+                                    Capsule()
+                                        .stroke(displayTier.foil.opacity(0.65), lineWidth: 1)
+                                )
+                        }
+                    } else {
+                        Capsule()
+                            .fill(Color.white.opacity(0.06))
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                            )
+                    }
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(title)
+    }
+
+    private var promoCard: some View {
+        Button(action: openPromo) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("NEW")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundColor(PassportTheme.gold)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(Color(passportHex: "E8C872").opacity(0.55), lineWidth: 1)
+                        )
+
+                    Text("Your \(currentYear) Passport")
+                        .font(.headline.weight(.bold))
+                        .foregroundColor(PassportTheme.primaryText)
+
+                    Text(promoSubtitle)
+                        .font(.footnote)
+                        .foregroundColor(PassportTheme.secondaryText)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                Image("PassportBooklet3D")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 72, height: 72)
+                    .rotationEffect(.degrees(-8))
+                    .shadow(color: Color.black.opacity(0.45), radius: 10, x: 0, y: 5)
+                    .accessibilityHidden(true)
+            }
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(PassportTheme.promoSurface)
+                    .overlay(
+                        RadialGradient(
+                            colors: [PassportTheme.gold.opacity(0.10), Color.clear],
+                            center: .trailing,
+                            startRadius: 4,
+                            endRadius: 120
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+                    )
+            )
+        }
+        .buttonStyle(TiloPressableButtonStyle())
+        .accessibilityLabel("Your \(currentYear) Passport")
+        .accessibilityHint("Double tap to open your passport recap")
+    }
+
+    private var promoSubtitle: String {
+        if store.stamps.isEmpty {
+            return "Log past trips or convert abroad to build your \(currentYear) map."
+        }
+        return "Your \(currentYear) currencies, your world map and a few surprises are waiting for you."
+    }
+
+    private var heroBento: some View {
+        let stamps = yearScopedStamps
+        let currencies = stamps.count
+        let regions = store.travelRegionsUnlocked(inYear: selectedYear).count
+        let conversions = store.conversionCount(inYear: selectedYear)
+        let top = store.topCurrency(inYear: selectedYear)?.currencyCode ?? "—"
+        let remaining = displayTier.currenciesRemaining(from: store.currencyCount)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("PASSPORT · PASS · PASAPORTE")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(1.6)
+                            .foregroundColor(displayTier.foil.opacity(0.85))
+                        Text("\(yearLabel) TILO PASSPORT")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(.white)
+                        Text(displayTier.displayName)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundColor(displayTier.foil)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(displayTier.foil.opacity(0.14)))
+                    }
+                    Spacer()
+                    Button {
+                        shareYearOverride = nil
+                        showShareSheet = true
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .disabled(stamps.isEmpty)
+                    .opacity(stamps.isEmpty ? 0.4 : 1)
+                    .accessibilityLabel("Share passport")
+                }
+
+                HStack(alignment: .top, spacing: 16) {
+                    bentoStat(label: "CURRENCIES", value: "\(currencies)", size: 28)
+                    bentoStat(label: "REGIONS", value: "\(regions)/5", size: 28)
+                }
+                HStack(alignment: .top, spacing: 16) {
+                    bentoStat(label: "CONVERSIONS", value: "\(conversions)", size: 22)
+                    bentoStat(label: "TOP CURRENCY", value: top, size: 22, valueColor: displayTier.foil)
+                }
+
+                if let next = displayTier.nextTier, let threshold = displayTier.nextTierThreshold {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("\(remaining) \(remaining == 1 ? "currency" : "currencies") to \(next.displayName)")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(Color.white.opacity(0.82))
+                            Spacer()
+                            Text("\(store.currencyCount)/\(threshold)")
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundColor(displayTier.foil)
+                        }
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.12))
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [displayTier.foil, Color.white.opacity(0.9)],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: geometry.size.width * displayTier.progressToNextTier(from: store.currencyCount))
+                            }
+                        }
+                        .frame(height: 3)
+                    }
+                }
+            }
+            .padding(.top, 18)
+            .padding(.horizontal, 18)
+
+            Button {
+                shareYearOverride = nil
+                showShareSheet = true
+            } label: {
+                HStack {
+                    Text("All Currency Stats & Map")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Color.white.opacity(0.7))
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .background(Color.black.opacity(0.24))
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.10))
+                        .frame(height: 0.5)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(store.stamps.isEmpty)
+            .accessibilityLabel("All Currency Stats and Map")
+        }
+        .background(heroBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(displayTier.foil.opacity(0.32), lineWidth: 0.75)
+        )
+        .shadow(color: Color.black.opacity(0.42), radius: 20, x: 0, y: 10)
+    }
+
+    private var heroBackground: some View {
+        ZStack {
+            LinearGradient(
+                colors: displayTier.coverGradient,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            LinearGradient(
+                colors: [Color.white.opacity(0.05), Color.clear],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            PassportGuillocheWatermark(color: displayTier.foil.opacity(0.07))
+        }
+    }
+
+    private func bentoStat(label: String, value: String, size: CGFloat, valueColor: Color = .white) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value)
+                .font(.system(size: size, weight: .bold).monospacedDigit())
+                .foregroundColor(valueColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(Color.white.opacity(0.55))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var insightRow: some View {
+        Group {
             if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 10) {
-                    statTile(icon: "banknote.fill", value: currencies, label: "Currencies", accent: PassportTheme.emerald)
-                    statTile(icon: "globe", value: regions, label: "Regions", accent: PassportTheme.cobalt)
-                    statTile(icon: "arrow.left.arrow.right", value: conversions, label: "Conversions", accent: PassportTheme.coral)
+                VStack(spacing: 12) {
+                    mostUsedCard
+                    nextRegionCard
                 }
             } else {
-                HStack(spacing: 10) {
-                    statTile(icon: "banknote.fill", value: currencies, label: "Currencies", accent: PassportTheme.emerald)
-                    statTile(icon: "globe", value: regions, label: "Regions", accent: PassportTheme.cobalt)
-                    statTile(icon: "arrow.left.arrow.right", value: conversions, label: "Conversions", accent: PassportTheme.coral)
+                HStack(alignment: .top, spacing: 12) {
+                    mostUsedCard
+                    nextRegionCard
                 }
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(currencies) \(currencies == 1 ? "currency" : "currencies"), \(regions) \(regions == 1 ? "region" : "regions"), \(conversions) \(conversions == 1 ? "conversion" : "conversions")")
     }
 
-    private func statTile(icon: String, value: Int, label: String, accent: Color) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(accent)
-            Text("\(value)")
-                .font(.title2.weight(.bold).monospacedDigit())
-                .foregroundColor(accent)
-                .contentTransition(reduceMotion ? .opacity : .numericText())
-            Text(label)
-                .font(.caption.weight(.medium))
-                .foregroundColor(PassportTheme.secondaryText)
+    private var mostUsedCard: some View {
+        let top = store.topCurrency(inYear: selectedYear)
+        return insightCard(
+            colors: [Color(passportHex: "0D3329"), Color(passportHex: "09231D")],
+            micro: "MOST USED",
+            microColor: Color(passportHex: "5FD19B"),
+            hero: top.map { "\($0.flag) \($0.currencyCode)" } ?? "—",
+            heroSize: 22,
+            subtitle: top.map { "\($0.conversionCount) conversions · since \($0.calendarYear)" } ?? "Convert to collect a favourite",
+            actionTitle: "Inspect"
+        ) {
+            if let top {
+                selectedStamp = top
+            } else {
+                addPastPrefill = nil
+                showAddPast = true
+            }
+        }
+    }
+
+    private var nextRegionCard: some View {
+        let region = store.nextIncompleteRegion(inYear: selectedYear) ?? .europe
+        let progress = store.regionProgress(region, inYear: selectedYear)
+        return insightCard(
+            colors: [Color(passportHex: "38161C"), Color(passportHex: "240E13")],
+            micro: "NEXT REGION",
+            microColor: Color(passportHex: "F0BE5C"),
+            hero: region.rawValue,
+            heroSize: 17,
+            subtitle: "\(progress.stamped)/\(progress.total) flagship stamps",
+            actionTitle: "Explore"
+        ) {
+            selectedRegion = region
+        }
+    }
+
+    private func insightCard(
+        colors: [Color],
+        micro: String,
+        microColor: Color,
+        hero: String,
+        heroSize: CGFloat,
+        subtitle: String,
+        actionTitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(micro)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundColor(microColor)
+                Spacer()
+                Button {
+                    shareYearOverride = nil
+                    showShareSheet = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Color.white.opacity(0.55))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share passport")
+            }
+            .padding(.horizontal, 14)
+
+            Text(hero)
+                .font(.system(size: heroSize, weight: .bold))
+                .foregroundColor(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+                .padding(.horizontal, 14)
+
+            Text(subtitle)
+                .font(.caption)
+                .foregroundColor(Color.white.opacity(0.72))
+                .lineLimit(2)
+                .padding(.horizontal, 14)
+
+            Spacer(minLength: 0)
+
+            Button(action: action) {
+                HStack {
+                    Text(actionTitle)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Color.white.opacity(0.7))
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Color.black.opacity(0.24))
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.10))
+                        .frame(height: 0.5)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(actionTitle)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(PassportTheme.card)
-                .overlay(
-                    RadialGradient(
-                        colors: [accent.opacity(0.12), Color.clear],
-                        center: .topLeading,
-                        startRadius: 2,
-                        endRadius: 90
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
-                )
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
         )
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+        )
+    }
+
+    private var regionStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                regionPill(
+                    title: "All · \(yearScopedStamps.count)",
+                    selected: selectedRegion == nil,
+                    progress: nil
+                ) {
+                    selectedRegion = nil
+                }
+
+                ForEach(PassportTravelRegion.allCases) { region in
+                    let progress = store.regionProgress(region, inYear: selectedYear)
+                    regionPill(
+                        title: "\(region.rawValue) · \(progress.stamped)/\(progress.total)",
+                        selected: selectedRegion == region,
+                        progress: progress.total == 0 ? 0 : Double(progress.stamped) / Double(progress.total)
+                    ) {
+                        selectedRegion = region
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Travel region filter")
+    }
+
+    private func regionPill(
+        title: String,
+        selected: Bool,
+        progress: Double?,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let progress {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.white.opacity(0.14), lineWidth: 2)
+                        Circle()
+                            .trim(from: 0, to: progress)
+                            .stroke(displayTier.foil, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 16, height: 16)
+                }
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(selected ? PassportTheme.primaryText : PassportTheme.secondaryText)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background {
+                if selected {
+                    if reduceTransparency {
+                        Capsule().fill(Color.white.opacity(0.14))
+                    } else {
+                        Color.clear
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                } else {
+                    Capsule()
+                        .fill(PassportTheme.card)
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.white.opacity(0.10), lineWidth: 0.5)
+                        )
+                }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(title)
     }
 
     @ViewBuilder
     private var stampContent: some View {
-        if store.stamps.isEmpty {
-            emptyState
-        } else if visibleStamps.isEmpty {
-            Text("No stamps in \(yearLabel == "ALL TIME" ? "this year" : yearLabel)")
-                .font(.subheadline)
-                .foregroundColor(PassportTheme.secondaryText)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 12)
+        if visibleStamps.isEmpty {
+            if store.stamps.isEmpty {
+                emptyState
+            } else {
+                Text("No stamps in \(selectedRegion?.rawValue ?? (yearLabel == "ALL TIME" ? "this year" : yearLabel))")
+                    .font(.subheadline)
+                    .foregroundColor(PassportTheme.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
+            }
         } else {
             stampGrid
-                .padding(.bottom, 12)
         }
     }
 
@@ -261,25 +757,61 @@ struct CurrencyPassportView: View {
         }
     }
 
+    private var ghostSection: some View {
+        let codes = store.ghostedDestinations(for: selectedRegion, limit: 6)
+        return Group {
+            if !codes.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("NEXT TO COLLECT")
+                            .font(.system(size: 11, weight: .semibold))
+                            .tracking(1.2)
+                            .foregroundColor(PassportTheme.tertiaryText)
+                        Spacer()
+                        Button("+ Log past trip") {
+                            addPastPrefill = nil
+                            showAddPast = true
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(PassportTheme.gold)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel("Log past trip")
+                    }
+
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(spacing: 12) {
+                            ForEach(codes, id: \.self) { code in
+                                GhostedStampSocketView(currencyCode: code) {
+                                    ghostPromptCode = code
+                                }
+                            }
+                        }
+                    } else {
+                        let columns = [
+                            GridItem(.flexible(), spacing: 12),
+                            GridItem(.flexible(), spacing: 12)
+                        ]
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(codes, id: \.self) { code in
+                                GhostedStampSocketView(currencyCode: code) {
+                                    ghostPromptCode = code
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+        }
+    }
+
     private var emptyState: some View {
         VStack(spacing: 16) {
-            ZStack {
-                CurrencyStampView(currencyCode: "GBP", width: 92, presentation: .ghost, appliesTilt: false)
-                    .rotationEffect(.degrees(-6))
-                    .offset(x: -36)
-                CurrencyStampView(currencyCode: "JPY", width: 92, presentation: .ghost, appliesTilt: false)
-                CurrencyStampView(currencyCode: "EUR", width: 92, presentation: .ghost, appliesTilt: false)
-                    .rotationEffect(.degrees(6))
-                    .offset(x: 36)
-            }
-            .frame(height: 108)
-            .accessibilityHidden(true)
-
             Text("Your passport is ready")
                 .font(.headline)
                 .foregroundColor(PassportTheme.primaryText)
 
-            Text("Convert any currency on the home screen to collect your first authentic banknote stamp.")
+            Text("Log a past trip or convert any currency to collect your first stamp.")
                 .font(.subheadline)
                 .foregroundColor(PassportTheme.secondaryText)
                 .multilineTextAlignment(.center)
@@ -308,144 +840,45 @@ struct CurrencyPassportView: View {
         .padding(.top, 4)
     }
 
-    private func glassIconButton(
-        systemName: String,
-        label: String,
-        hint: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(PassportTheme.primaryText)
-                .frame(width: 44, height: 44)
-                .background {
-                    Color.clear
-                        .glassEffect(.regular.interactive(), in: .circle)
-                }
-                .contentShape(Circle())
+    private var shareSheet: some View {
+        let year = shareYearOverride ?? selectedYear
+        let stamps = store.stamps(inYear: year)
+        let label = year.map(String.init) ?? "ALL TIME"
+        return PassportShareSheet(
+            stamps: stamps,
+            yearLabel: label,
+            currencyCount: stamps.count,
+            regionCount: store.travelRegionsUnlocked(inYear: year).count,
+            conversionCount: store.conversionCount(inYear: year),
+            topCode: store.topCurrency(inYear: year)?.currencyCode,
+            rarestCode: store.rarestCurrency(inYear: year)?.currencyCode,
+            homeCode: store.homeCurrencyCode,
+            tier: store.collectorTier,
+            onClose: { showShareSheet = false }
+        )
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private func openPromo() {
+        if store.stamps.isEmpty {
+            addPastPrefill = nil
+            showAddPast = true
+            return
         }
-        .buttonStyle(TiloPressableButtonStyle())
-        .accessibilityLabel(label)
-        .accessibilityHint(hint)
+        let currentYearStamps = store.stamps(inYear: currentYear)
+        if currentYearStamps.isEmpty {
+            shareYearOverride = .some(nil)
+        } else {
+            shareYearOverride = .some(currentYear)
+        }
+        showShareSheet = true
     }
 
     private func close() {
         onClose()
         dismiss()
-    }
-}
-
-struct PassportCoverHeaderCard: View {
-    @Binding var yearFilter: String
-    let availableYears: [Int]
-    let summary: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(PassportTheme.gold.opacity(0.12))
-                    Circle()
-                        .stroke(PassportTheme.gold.opacity(0.7), lineWidth: 0.75)
-                    Image(systemName: "globe.europe.africa.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(PassportTheme.gold)
-                }
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-
-                Text("TILO PASSPORT")
-                    .font(.caption2.weight(.bold))
-                    .tracking(2.0)
-                    .foregroundColor(PassportTheme.gold)
-
-                Spacer(minLength: 8)
-
-                if availableYears.count > 1 {
-                    yearMenu
-                } else {
-                    Text("NO. 01")
-                        .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundColor(PassportTheme.gold.opacity(0.60))
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Currency Passport")
-                    .font(.system(.title, design: .rounded).weight(.bold))
-                    .tracking(-0.4)
-                    .foregroundColor(PassportTheme.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(summary)
-                    .font(.subheadline)
-                    .foregroundColor(PassportTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, 16)
-        }
-        .padding(20)
-        .background(coverBackground)
-        .overlay(alignment: .bottomTrailing) {
-            PassportGuillocheWatermark()
-                .frame(width: 168, height: 120)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            PassportTheme.gold.opacity(0.38),
-                            Color.white.opacity(0.10),
-                            PassportTheme.gold.opacity(0.12)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.75
-                )
-        )
-        .shadow(color: Color.black.opacity(0.42), radius: 20, x: 0, y: 10)
-    }
-
-    private var yearMenu: some View {
-        Menu {
-            Button("All time") { yearFilter = "all" }
-            ForEach(availableYears, id: \.self) { year in
-                Button(String(year)) { yearFilter = String(year) }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(yearFilter == "all" ? "All time" : yearFilter)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(PassportTheme.primaryText)
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(PassportTheme.gold)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .background {
-                Color.clear
-                    .glassEffect(.regular.interactive(), in: .capsule)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Passport year, \(yearFilter == "all" ? "All time" : yearFilter)")
-    }
-
-    private var coverBackground: some View {
-        LinearGradient(
-            colors: [PassportTheme.coverTop, PassportTheme.coverMid, PassportTheme.coverBottom],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
     }
 }
 
@@ -470,6 +903,8 @@ struct PassportGuillocheWatermark: View {
                 )
             }
         }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

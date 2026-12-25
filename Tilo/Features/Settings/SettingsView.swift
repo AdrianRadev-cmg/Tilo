@@ -38,7 +38,10 @@ struct SettingsView: View {
                             earlyAdopterCard
                         }
 
-                        CurrencyPassportEntryCard(stampedCount: passport.currencyCount) {
+                        CurrencyPassportEntryCard(
+                            stampedCount: passport.currencyCount,
+                            unseenCount: passport.unseenStampCount
+                        ) {
                             showPassport = true
                         }
 
@@ -201,6 +204,7 @@ struct SettingsView: View {
 /// Wise-style dark dashed-border entry banner into the Currency Passport. Free for every user.
 struct CurrencyPassportEntryCard: View {
     let stampedCount: Int
+    var unseenCount: Int = 0
     var onOpen: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -211,7 +215,7 @@ struct CurrencyPassportEntryCard: View {
     }
 
     private var subtitle: String {
-        CurrencyPassportFormat.stampedCountSubtitle(stampedCount)
+        CurrencyPassportFormat.entryBannerSubtitle(count: stampedCount)
     }
 
     var body: some View {
@@ -222,7 +226,7 @@ struct CurrencyPassportEntryCard: View {
                         HStack {
                             passportIcon
                             Spacer()
-                            chevron
+                            trailingAccessories
                         }
                         copyStack
                     }
@@ -231,7 +235,7 @@ struct CurrencyPassportEntryCard: View {
                         passportIcon
                         copyStack
                         Spacer(minLength: 8)
-                        chevron
+                        trailingAccessories
                     }
                 }
             }
@@ -244,7 +248,7 @@ struct CurrencyPassportEntryCard: View {
         .buttonStyle(PassportEntryBannerButtonStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Currency Passport, \(subtitle)")
+        .accessibilityLabel(accessibilityBannerLabel)
         .accessibilityHint("Double tap to open your Currency Passport")
     }
 
@@ -272,11 +276,39 @@ struct CurrencyPassportEntryCard: View {
         }
     }
 
+    private var trailingAccessories: some View {
+        HStack(spacing: 8) {
+            if unseenCount > 0 {
+                Text("\(unseenCount) new")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(passportHex: "E8C872"))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule()
+                            .fill(Color(passportHex: "E8C872").opacity(0.14))
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(Color(passportHex: "E8C872").opacity(0.35), lineWidth: 0.5)
+                    )
+            }
+            chevron
+        }
+    }
+
     private var chevron: some View {
         Image(systemName: "chevron.right")
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Color.white.opacity(0.45))
             .accessibilityHidden(true)
+    }
+
+    private var accessibilityBannerLabel: String {
+        if unseenCount > 0 {
+            return "Currency Passport, \(subtitle), \(unseenCount) new"
+        }
+        return "Currency Passport, \(subtitle)"
     }
 
     private var bannerSurface: some View {

@@ -14,10 +14,15 @@ struct PassportShareSheet: View {
     let currencyCount: Int
     let regionCount: Int
     let conversionCount: Int
+    var topCode: String? = nil
+    var rarestCode: String? = nil
+    var homeCode: String = "GBP"
+    var tier: PassportCollectorTier = .classicNavy
     var onClose: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var aspect: PassportShareAspect = .story
     @State private var renderedImage: UIImage?
 
@@ -28,21 +33,12 @@ struct PassportShareSheet: View {
                     .font(.headline)
                     .foregroundColor(PassportTheme.primaryText)
                 Spacer()
-                Button {
+                PassportGlassCircleButton(
+                    systemName: "xmark",
+                    label: "Close share passport"
+                ) {
                     close()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(PassportTheme.primaryText)
-                        .frame(width: 44, height: 44)
-                        .background {
-                            Color.clear
-                                .glassEffect(.regular.interactive(), in: .circle)
-                        }
-                        .contentShape(Circle())
                 }
-                .buttonStyle(TiloPressableButtonStyle())
-                .accessibilityLabel("Close share passport")
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
@@ -98,8 +94,12 @@ struct PassportShareSheet: View {
             }
         }
         .background {
-            Color.clear
-                .glassEffect(.regular, in: .capsule)
+            if reduceTransparency {
+                Capsule().fill(Color.white.opacity(0.12))
+            } else {
+                Color.clear
+                    .glassEffect(.regular.interactive(), in: .capsule)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Share card aspect")
@@ -113,19 +113,27 @@ struct PassportShareSheet: View {
                 geometry.size.height / cardSize.height
             )
 
-            PassportShareCardView(
-                stamps: stamps,
-                yearLabel: yearLabel,
-                aspect: aspect,
-                currencyCount: currencyCount,
-                regionCount: regionCount,
-                conversionCount: conversionCount
-            )
-            .scaleEffect(scale)
-            .frame(width: cardSize.width * scale, height: cardSize.height * scale)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 8)
+            shareCard
+                .scaleEffect(scale)
+                .frame(width: cardSize.width * scale, height: cardSize.height * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .shadow(color: Color.black.opacity(0.28), radius: 16, x: 0, y: 8)
         }
+    }
+
+    private var shareCard: PassportShareCardView {
+        PassportShareCardView(
+            stamps: stamps,
+            yearLabel: yearLabel,
+            aspect: aspect,
+            currencyCount: currencyCount,
+            regionCount: regionCount,
+            conversionCount: conversionCount,
+            topCode: topCode,
+            rarestCode: rarestCode,
+            homeCode: homeCode,
+            tier: tier
+        )
     }
 
     @ViewBuilder
@@ -135,25 +143,28 @@ struct PassportShareSheet: View {
                 item: Image(uiImage: renderedImage),
                 preview: SharePreview("Currency Passport", image: Image(uiImage: renderedImage))
             ) {
-                PassportGlassPrimaryChrome(
-                    title: "Share passport",
-                    systemImage: "square.and.arrow.up",
-                    tintColor: PassportTheme.gold,
-                    tintOpacity: 0.24
-                )
+                luminousShareChrome
             }
             .buttonStyle(TiloPressableButtonStyle())
             .accessibilityLabel("Share passport card")
         } else {
-            PassportGlassPrimaryChrome(
-                title: "Share passport",
-                systemImage: "square.and.arrow.up",
-                tintColor: PassportTheme.gold,
-                tintOpacity: 0.24
-            )
-            .opacity(0.55)
-            .accessibilityLabel("Preparing passport card")
+            luminousShareChrome
+                .opacity(0.55)
+                .accessibilityLabel("Preparing passport card")
         }
+    }
+
+    private var luminousShareChrome: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "square.and.arrow.up")
+                .font(.body.weight(.bold))
+            Text("Share passport")
+                .font(.body.weight(.bold))
+        }
+        .foregroundStyle(PassportTheme.luminousInk)
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+        .background(Capsule().fill(Color.white))
     }
 
     private var aspectAnimation: Animation {
@@ -162,15 +173,7 @@ struct PassportShareSheet: View {
 
     @MainActor
     private func renderShareImage() {
-        let card = PassportShareCardView(
-            stamps: stamps,
-            yearLabel: yearLabel,
-            aspect: aspect,
-            currencyCount: currencyCount,
-            regionCount: regionCount,
-            conversionCount: conversionCount
-        )
-        let renderer = ImageRenderer(content: card)
+        let renderer = ImageRenderer(content: shareCard)
         renderer.scale = 3
         renderer.proposedSize = ProposedViewSize(aspect.size)
         renderedImage = renderer.uiImage

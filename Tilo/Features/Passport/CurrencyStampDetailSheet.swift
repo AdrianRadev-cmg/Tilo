@@ -2,7 +2,7 @@
 //  CurrencyStampDetailSheet.swift
 //  Tilo
 //
-//  Wise-grade stamp detail: hero stage, live rate card, and glass Convert CTA.
+//  Interactive 3D medallion, provenance, trip notes, live rate, and Convert CTA.
 //
 
 import SwiftUI
@@ -11,10 +11,22 @@ struct CurrencyStampDetailSheet: View {
     let stamp: CurrencyStamp
     var onConvert: (String) -> Void
     var onClose: () -> Void
+    var onDeleted: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var store = CurrencyPassportStore.shared
     @State private var currentRate: Double?
     @State private var isLoadingRate = false
+    @State private var tiltOffset: CGSize = .zero
+    @State private var isEditingNote = false
+    @State private var draftNote = ""
+    @State private var showDeleteConfirm = false
+
+    private var liveStamp: CurrencyStamp {
+        store.stamp(for: stamp.currencyCode) ?? stamp
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -22,26 +34,38 @@ struct CurrencyStampDetailSheet: View {
                 heroStage
 
                 VStack(spacing: 6) {
-                    Text(stamp.currencyName)
+                    Text(liveStamp.currencyName)
                         .font(.title2.weight(.bold))
                         .foregroundColor(PassportTheme.primaryText)
-                    Text("\(stamp.currencyCode) · \(stamp.countryName) · Stamped \(CurrencyPassportFormat.longDate(stamp.firstStampedAt))")
+                    Text("\(liveStamp.currencyCode) · \(liveStamp.countryName) · Stamped \(CurrencyPassportFormat.longDate(liveStamp.firstStampedAt))")
                         .font(.footnote)
                         .foregroundColor(PassportTheme.secondaryText)
                         .multilineTextAlignment(.center)
+                    provenancePill
                 }
 
+                tripNoteCard
                 rateCard
 
                 PassportGlassPrimaryButton(
-                    title: "Convert to \(stamp.currencyCode)",
+                    title: "Convert to \(liveStamp.currencyCode)",
                     systemImage: "arrow.left.arrow.right",
-                    tintColor: stamp.palette.ink
+                    tintColor: liveStamp.palette.enamelTop
                 ) {
-                    onConvert(stamp.currencyCode)
+                    onConvert(liveStamp.currencyCode)
                     close()
                 }
-                .accessibilityLabel("Convert to \(stamp.currencyCode)")
+                .accessibilityLabel("Convert to \(liveStamp.currencyCode)")
+
+                if liveStamp.isBackfilled {
+                    Button("Remove from passport") {
+                        showDeleteConfirm = true
+                    }
+                    .font(.body.weight(.semibold))
+                    .foregroundColor(PassportTheme.coral)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityLabel("Remove from passport")
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 16)
@@ -52,19 +76,57 @@ struct CurrencyStampDetailSheet: View {
         .preferredColorScheme(.dark)
         .environment(\.locale, Locale(identifier: "en_GB"))
         .task {
+            draftNote = liveStamp.tripNote ?? ""
             await refreshCurrentRate()
         }
+        .confirmationDialog(
+            "Remove \(liveStamp.currencyCode) from your passport?",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Remove from passport", role: .destructive) {
+                store.deleteStamp(code: liveStamp.currencyCode)
+                onDeleted?()
+                close()
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var provenancePill: some View {
+        Text(liveStamp.isBackfilled ? "Added from past trip" : "Stamped live")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundColor(PassportTheme.secondaryText)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                Capsule()
+                    .fill(PassportTheme.provenance)
+            )
+            .accessibilityLabel(liveStamp.isBackfilled ? "Added from past trip" : "Stamped live")
     }
 
     private var heroStage: some View {
         CurrencyStampView(
-            currencyCode: stamp.currencyCode,
-            symbol: stamp.symbol,
-            regionCode: stamp.regionCode,
-            stampedAt: stamp.firstStampedAt,
-            width: 184,
-            appliesTilt: false
+            currencyCode: liveStamp.currencyCode,
+            symbol: liveStamp.symbol,
+            regionCode: liveStamp.regionCode,
+            stampedAt: liveStamp.firstStampedAt,
+            width: 196,
+            appliesTilt: false,
+            specularShift: reduceMotion ? .zero : tiltOffset
         )
+        .rotation3DEffect(
+            .degrees(reduceMotion ? 0 : tiltX),
+            axis: (x: 0, y: 1, z: 0),
+            perspective: 0.55
+        )
+        .rotation3DEffect(
+            .degrees(reduceMotion ? 0 : tiltY),
+            axis: (x: 1, y: 0, z: 0),
+            perspective: 0.55
+        )
+        .gesture(tiltGesture)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 22)
         .background(
@@ -72,7 +134,7 @@ struct CurrencyStampDetailSheet: View {
                 .fill(PassportTheme.card)
                 .overlay(
                     RadialGradient(
-                        colors: [stamp.palette.wash.opacity(0.32), Color.clear],
+                        colors: [liveStamp.palette.wash.opacity(0.32), Color.clear],
                         center: .center,
                         startRadius: 8,
                         endRadius: 160
@@ -81,7 +143,90 @@ struct CurrencyStampDetailSheet: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(stamp.palette.ink.opacity(0.28), lineWidth: 0.5)
+                        .strokeBorder(liveStamp.palette.enamelTop.opacity(0.28), lineWidth: 0.5)
+                )
+        )
+        .accessibilityLabel("\(liveStamp.currencyCode) stamp")
+        .accessibilityHint(reduceMotion ? "" : "Drag to tilt the medallion")
+    }
+
+    private var tiltX: Double {
+        min(14, max(-14, Double(tiltOffset.width / 8)))
+    }
+
+    private var tiltY: Double {
+        min(14, max(-14, Double(-tiltOffset.height / 8)))
+    }
+
+    private var tiltGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard !reduceMotion else { return }
+                tiltOffset = value.translation
+            }
+            .onEnded { _ in
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
+                    tiltOffset = .zero
+                }
+            }
+    }
+
+    private var tripNoteCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if isEditingNote {
+                HStack {
+                    TextField("e.g. Tokyo autumn trip", text: $draftNote)
+                        .onChange(of: draftNote) { _, newValue in
+                            if newValue.count > 40 {
+                                draftNote = String(newValue.prefix(40))
+                            }
+                        }
+                        .foregroundColor(PassportTheme.primaryText)
+                    Button("Save") {
+                        store.updateTripNote(for: liveStamp.currencyCode, note: draftNote)
+                        isEditingNote = false
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundColor(PassportTheme.primaryText)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 32)
+                    .background {
+                        if reduceTransparency {
+                            Capsule().fill(Color.white.opacity(0.14))
+                        } else {
+                            Color.clear
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Save trip note")
+                }
+            } else {
+                Button {
+                    draftNote = liveStamp.tripNote ?? ""
+                    isEditingNote = true
+                } label: {
+                    HStack {
+                        Text(liveStamp.tripNote ?? "+ Add a trip note")
+                            .font(.subheadline)
+                            .foregroundColor(liveStamp.tripNote == nil ? PassportTheme.gold : PassportTheme.primaryText)
+                        Spacer()
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(liveStamp.tripNote ?? "Add a trip note")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(PassportTheme.card)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
                 )
         )
     }
@@ -89,12 +234,18 @@ struct CurrencyStampDetailSheet: View {
     private var rateCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Rate when stamped")
+                Text(liveStamp.isBackfilled && liveStamp.rateWhenStamped == 0 ? "Logged from past trip" : "Rate when stamped")
                     .font(.footnote)
                     .foregroundColor(PassportTheme.secondaryText)
-                Text("1 \(stamp.quoteCurrencyCode) = \(CurrencyPassportFormat.wiseRate(stamp.rateWhenStamped)) \(stamp.currencyCode)")
-                    .font(.headline.monospacedDigit())
-                    .foregroundColor(PassportTheme.primaryText)
+                if liveStamp.isBackfilled && liveStamp.rateWhenStamped == 0 {
+                    Text("Logged from past trip")
+                        .font(.headline)
+                        .foregroundColor(PassportTheme.primaryText)
+                } else {
+                    Text("1 \(liveStamp.quoteCurrencyCode) = \(CurrencyPassportFormat.wiseRate(liveStamp.rateWhenStamped)) \(liveStamp.currencyCode)")
+                        .font(.headline.monospacedDigit())
+                        .foregroundColor(PassportTheme.primaryText)
+                }
             }
             .padding(.vertical, 12)
 
@@ -106,11 +257,11 @@ struct CurrencyStampDetailSheet: View {
             hairline
 
             HStack {
-                Text("Conversions: \(stamp.conversionCount)")
+                Text("Conversions: \(liveStamp.conversionCount)")
                     .font(.footnote)
                     .foregroundColor(PassportTheme.secondaryText)
                 Spacer()
-                Text("Last converted: \(CurrencyPassportFormat.relativeDay(stamp.lastConvertedAt))")
+                Text("Last converted: \(CurrencyPassportFormat.relativeDay(liveStamp.lastConvertedAt))")
                     .font(.footnote)
                     .foregroundColor(PassportTheme.primaryText)
             }
@@ -137,7 +288,7 @@ struct CurrencyStampDetailSheet: View {
                     ProgressView()
                         .tint(PassportTheme.primaryText)
                 } else if let currentRate {
-                    Text("1 \(stamp.quoteCurrencyCode) = \(CurrencyPassportFormat.wiseRate(currentRate)) \(stamp.currencyCode)")
+                    Text("1 \(liveStamp.quoteCurrencyCode) = \(CurrencyPassportFormat.wiseRate(currentRate)) \(liveStamp.currencyCode)")
                         .font(.headline.monospacedDigit())
                         .foregroundColor(PassportTheme.primaryText)
                 } else {
@@ -150,7 +301,8 @@ struct CurrencyStampDetailSheet: View {
             Spacer()
 
             if let currentRate,
-               let percent = CurrencyPassportFormat.deltaPercent(stamp.rateWhenStamped, current: currentRate) {
+               liveStamp.rateWhenStamped > 0,
+               let percent = CurrencyPassportFormat.deltaPercent(liveStamp.rateWhenStamped, current: currentRate) {
                 deltaPill(percent)
             }
         }
@@ -198,8 +350,8 @@ struct CurrencyStampDetailSheet: View {
     private func refreshCurrentRate() async {
         isLoadingRate = true
         currentRate = await ExchangeRateService.shared.getRate(
-            from: stamp.quoteCurrencyCode,
-            to: stamp.currencyCode
+            from: liveStamp.quoteCurrencyCode,
+            to: liveStamp.currencyCode
         )
         isLoadingRate = false
     }

@@ -227,6 +227,200 @@ final class CurrencyPassportTests: XCTestCase {
         XCTAssertEqual(Set(CurrencyStampPalette.fallbacks.map(\.inkHex)).count, 6)
     }
 
+    func testCollectorTierThresholdsAndProgress() {
+        XCTAssertEqual(PassportCollectorTier.tier(for: 0), .classicNavy)
+        XCTAssertEqual(PassportCollectorTier.tier(for: 4), .classicNavy)
+        XCTAssertEqual(PassportCollectorTier.tier(for: 5), .silverFoil)
+        XCTAssertEqual(PassportCollectorTier.tier(for: 9), .silverFoil)
+        XCTAssertEqual(PassportCollectorTier.tier(for: 10), .goldFoil)
+        XCTAssertEqual(PassportCollectorTier.tier(for: 24), .goldFoil)
+        XCTAssertEqual(PassportCollectorTier.tier(for: 25), .obsidianCollector)
+
+        XCTAssertEqual(PassportCollectorTier.classicNavy.nextTier, .silverFoil)
+        XCTAssertEqual(PassportCollectorTier.classicNavy.nextTierThreshold, 5)
+        XCTAssertEqual(PassportCollectorTier.silverFoil.nextTierThreshold, 10)
+        XCTAssertEqual(PassportCollectorTier.goldFoil.nextTierThreshold, 25)
+        XCTAssertNil(PassportCollectorTier.obsidianCollector.nextTier)
+        XCTAssertNil(PassportCollectorTier.obsidianCollector.nextTierThreshold)
+
+        XCTAssertEqual(PassportCollectorTier.classicNavy.currenciesRemaining(from: 3), 2)
+        XCTAssertEqual(PassportCollectorTier.silverFoil.currenciesRemaining(from: 5), 5)
+        XCTAssertEqual(PassportCollectorTier.obsidianCollector.currenciesRemaining(from: 30), 0)
+
+        XCTAssertEqual(PassportCollectorTier.classicNavy.progressToNextTier(from: 0), 0, accuracy: 0.0001)
+        XCTAssertEqual(PassportCollectorTier.classicNavy.progressToNextTier(from: 4), 0.8, accuracy: 0.0001)
+        XCTAssertEqual(PassportCollectorTier.obsidianCollector.progressToNextTier(from: 25), 1, accuracy: 0.0001)
+    }
+
+    func testTravelRegionMappingAndFallback() {
+        XCTAssertEqual(PassportTravelRegion.region(for: "GBP"), .europe)
+        XCTAssertEqual(PassportTravelRegion.region(for: "JPY"), .asiaPacific)
+        XCTAssertEqual(PassportTravelRegion.region(for: "USD"), .americas)
+        XCTAssertEqual(PassportTravelRegion.region(for: "AED"), .middleEastAfrica)
+        XCTAssertEqual(PassportTravelRegion.region(for: "AUD"), .oceania)
+        XCTAssertEqual(PassportTravelRegion.region(for: "ZZZ"), .europe)
+        XCTAssertEqual(PassportTravelRegion.europe.flagshipCodes.count, 12)
+        XCTAssertEqual(PassportTravelRegion.oceania.flagshipCodes, ["AUD", "NZD", "FJD", "XPF"])
+    }
+
+    @MainActor
+    func testRegionProgressUsesFlagshipDenominator() {
+        let store = makeStore()
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "JPY", toName: "Japanese Yen", rate: 194.2, at: Date())
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "THB", toName: "Thai Baht", rate: 43.5, at: Date())
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "EUR", toName: "Euro", rate: 1.17, at: Date())
+
+        let asia = store.regionProgress(.asiaPacific, inYear: nil)
+        XCTAssertEqual(asia.stamped, 2)
+        XCTAssertEqual(asia.total, 12)
+
+        let europe = store.regionProgress(.europe, inYear: nil)
+        XCTAssertEqual(europe.stamped, 1)
+        XCTAssertEqual(europe.total, 12)
+        XCTAssertEqual(store.travelRegionsUnlocked(inYear: nil), [.asiaPacific, .europe])
+    }
+
+    func testLegacyStampJSONDecodesWithoutNewKeys() throws {
+        let payload = """
+        [{
+            "currencyCode": "JPY",
+            "currencyName": "Japanese Yen",
+            "firstStampedAt": 0,
+            "lastConvertedAt": 0,
+            "conversionCount": 2,
+            "rateWhenStamped": 194.2,
+            "quoteCurrencyCode": "GBP"
+        }]
+        """.data(using: .utf8)!
+
+        let stamps = try JSONDecoder().decode([CurrencyStamp].self, from: payload)
+        XCTAssertEqual(stamps.count, 1)
+        XCTAssertEqual(stamps[0].currencyCode, "JPY")
+        XCTAssertNil(stamps[0].tripNote)
+        XCTAssertFalse(stamps[0].isBackfilled)
+        XCTAssertEqual(stamps[0].conversionCount, 2)
+    }
+
+    @MainActor
+    func testAddPastCurrencyTrimsNoteBackdatesAndPreservesCount() {
+        let store = makeStore()
+        let later = Date(timeIntervalSince1970: 1_798_000_000)
+        let earlier = later.addingTimeInterval(-86_400 * 40)
+        store.recordCompletedConversion(
+            fromCode: "GBP",
+            toCode: "JPY",
+            toName: "Japanese Yen",
+            rate: 194.2,
+            at: later
+        )
+        store.recordCompletedConversion(
+            fromCode: "GBP",
+            toCode: "JPY",
+            toName: "Japanese Yen",
+            rate: 195.0,
+            at: later.addingTimeInterval(60)
+        )
+
+        let updated = store.addPastCurrency(
+            code: "jpy",
+            name: "Japanese Yen",
+            quoteCurrencyCode: "GBP",
+            stampedAt: earlier,
+            tripNote: "  Tokyo autumn trip with extra words that overflow  "
+        )
+        XCTAssertEqual(updated.tripNote, "Tokyo autumn trip with extra words that")
+        XCTAssertLessThanOrEqual(updated.tripNote?.count ?? 0, 40)
+        XCTAssertEqual(updated.firstStampedAt, earlier)
+        XCTAssertEqual(updated.conversionCount, 2)
+        XCTAssertFalse(updated.isBackfilled)
+
+        let created = store.addPastCurrency(
+            code: "THB",
+            name: "Thai Baht",
+            quoteCurrencyCode: "GBP",
+            rate: -4,
+            stampedAt: earlier,
+            tripNote: "   "
+        )
+        XCTAssertTrue(created.isBackfilled)
+        XCTAssertNil(created.tripNote)
+        XCTAssertEqual(created.rateWhenStamped, 0)
+        XCTAssertEqual(created.conversionCount, 1)
+        XCTAssertEqual(store.latestUnlock?.currencyCode, "THB")
+    }
+
+    @MainActor
+    func testUpdateTripNoteAndDeleteStamp() {
+        let store = makeStore()
+        store.addPastCurrency(
+            code: "EUR",
+            name: "Euro",
+            quoteCurrencyCode: "GBP",
+            stampedAt: Date(timeIntervalSince1970: 1_767_000_000),
+            tripNote: "Lisbon"
+        )
+        store.updateTripNote(for: "EUR", note: "Porto weekend that is definitely longer than forty")
+        XCTAssertLessThanOrEqual(store.stamp(for: "EUR")?.tripNote?.count ?? 0, 40)
+        XCTAssertEqual(store.stamp(for: "EUR")?.tripNote, "Porto weekend that is definitely longer")
+
+        store.updateTripNote(for: "EUR", note: "   ")
+        XCTAssertNil(store.stamp(for: "EUR")?.tripNote)
+
+        store.deleteStamp(code: "eur")
+        XCTAssertNil(store.stamp(for: "EUR"))
+        XCTAssertEqual(store.currencyCount, 0)
+    }
+
+    @MainActor
+    func testUnseenStampCountIgnoresBackfillAndResetsOnView() {
+        let store = makeStore()
+        let first = Date(timeIntervalSince1970: 1_767_000_000)
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "JPY", toName: "Japanese Yen", rate: 194.2, at: first)
+        XCTAssertEqual(store.unseenStampCount, 1)
+
+        store.addPastCurrency(
+            code: "THB",
+            name: "Thai Baht",
+            quoteCurrencyCode: "GBP",
+            stampedAt: first.addingTimeInterval(30)
+        )
+        XCTAssertEqual(store.unseenStampCount, 1, "Backfilled stamps must not increment unseen count")
+
+        store.markAllViewed(at: first.addingTimeInterval(10))
+        XCTAssertEqual(store.unseenStampCount, 0)
+
+        store.recordCompletedConversion(
+            fromCode: "GBP",
+            toCode: "EUR",
+            toName: "Euro",
+            rate: 1.17,
+            at: first.addingTimeInterval(20)
+        )
+        XCTAssertEqual(store.unseenStampCount, 1)
+    }
+
+    @MainActor
+    func testTopAndRarestCurrencyTieBreaks() {
+        let store = makeStore()
+        let start = Date(timeIntervalSince1970: 1_767_000_000)
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "JPY", toName: "Japanese Yen", rate: 194.2, at: start)
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "JPY", toName: "Japanese Yen", rate: 194.2, at: start.addingTimeInterval(10))
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "EUR", toName: "Euro", rate: 1.17, at: start.addingTimeInterval(20))
+        store.recordCompletedConversion(fromCode: "GBP", toCode: "THB", toName: "Thai Baht", rate: 43.5, at: start.addingTimeInterval(5))
+
+        XCTAssertEqual(store.topCurrency(inYear: nil)?.currencyCode, "JPY")
+        XCTAssertEqual(store.rarestCurrency(inYear: nil)?.currencyCode, "THB")
+    }
+
+    func testEntryBannerSubtitleCopy() {
+        XCTAssertEqual(CurrencyPassportFormat.entryBannerSubtitle(count: 0), "Log past trips or convert to start stamping")
+        XCTAssertEqual(CurrencyPassportFormat.entryBannerSubtitle(count: 1), "1 currency · 4 away from Silver Foil")
+        XCTAssertEqual(CurrencyPassportFormat.entryBannerSubtitle(count: 3), "3 currencies · 2 away from Silver Foil")
+        XCTAssertEqual(CurrencyPassportFormat.entryBannerSubtitle(count: 4), "4 currencies · 1 away from Silver Foil")
+        XCTAssertEqual(CurrencyPassportFormat.entryBannerSubtitle(count: 25), "25 currencies · Obsidian Collector")
+        XCTAssertEqual(CurrencyPassportFormat.stampedCountSubtitle(0), "Collect stamps as you convert")
+    }
+
     @MainActor
     private func makeStore() -> CurrencyPassportStore {
         CurrencyPassportStore(defaults: defaults, storageKey: "currencyPassport.stamps")

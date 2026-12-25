@@ -397,69 +397,6 @@ struct TiloMicroMark: View {
     }
 }
 
-/// Compact overlapping mini-seal outlines for the Settings entry card.
-struct CurrencyPassportMiniSeals: View {
-    var codes: [String]
-
-    var body: some View {
-        let shown = Array(codes.prefix(3))
-        ZStack(alignment: .leading) {
-            if shown.isEmpty {
-                miniSeal(code: "GBP", offset: 0)
-                miniSeal(code: "EUR", offset: 10)
-                miniSeal(code: "JPY", offset: 20)
-            } else {
-                ForEach(Array(shown.enumerated()), id: \.offset) { index, code in
-                    miniSeal(code: code, offset: CGFloat(index) * 10)
-                }
-            }
-        }
-        .frame(width: 44, height: 28, alignment: .leading)
-        .accessibilityHidden(true)
-    }
-
-    private func miniSeal(code: String, offset: CGFloat) -> some View {
-        let appearance = CurrencyStampHash.appearance(for: code)
-        let fill = PassportTheme.cover
-        let stroke = CurrencyStampPalette.forCurrency(code).ink.opacity(0.85)
-        return Group {
-            switch appearance.silhouette {
-            case .stadiumOval:
-                Capsule()
-                    .fill(fill)
-                    .overlay(Capsule().stroke(stroke, lineWidth: 1))
-            case .roundedRect:
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(fill)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .stroke(stroke, lineWidth: 1)
-                    )
-            case .circleSeal:
-                Circle()
-                    .fill(fill)
-                    .overlay(Circle().stroke(stroke, lineWidth: 1))
-            case .roundedHexagon:
-                RoundedHexagon(cornerRadius: 2)
-                    .fill(fill)
-                    .overlay(
-                        RoundedHexagon(cornerRadius: 2)
-                            .stroke(stroke, lineWidth: 1)
-                    )
-            case .perforatedPostage:
-                PerforatedStampShape(toothRadius: 1.4, spacing: 4)
-                    .fill(fill)
-                    .overlay(
-                        PerforatedStampShape(toothRadius: 1.4, spacing: 4)
-                            .stroke(stroke, lineWidth: 1)
-                    )
-            }
-        }
-        .frame(width: 22, height: 16)
-        .offset(x: offset)
-    }
-}
-
 // MARK: - Liquid Glass buttons
 
 struct PassportGlassPrimaryChrome: View {

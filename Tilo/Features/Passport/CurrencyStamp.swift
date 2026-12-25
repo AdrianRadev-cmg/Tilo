@@ -391,6 +391,7 @@ enum PassportTheme {
     static let coverBottom = Color(passportHex: "0A0E18")
     static let sharePlaque = Color(passportHex: "141720")
     static let shareVignette = Color(passportHex: "131D36")
+    static let entrySurface = Color(passportHex: "0D0D14")
 }
 
 enum CurrencyPassportCanvas {

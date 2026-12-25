@@ -38,10 +38,7 @@ struct SettingsView: View {
                             earlyAdopterCard
                         }
 
-                        CurrencyPassportEntryCard(
-                            stampedCount: passport.currencyCount,
-                            previewCodes: passport.stamps(inYear: nil).map(\.currencyCode)
-                        ) {
+                        CurrencyPassportEntryCard(stampedCount: passport.currencyCount) {
                             showPassport = true
                         }
 
@@ -201,52 +198,111 @@ struct SettingsView: View {
     }
 }
 
-/// Compact Liquid Glass entry into the Currency Passport. Free for every user.
+/// Wise-style dark dashed-border entry banner into the Currency Passport. Free for every user.
 struct CurrencyPassportEntryCard: View {
     let stampedCount: Int
-    var previewCodes: [String] = []
     var onOpen: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 48
+
+    private var clampedIconSize: CGFloat {
+        min(iconSize, 60)
+    }
+
+    private var subtitle: String {
+        CurrencyPassportFormat.stampedCountSubtitle(stampedCount)
+    }
 
     var body: some View {
         Button(action: onOpen) {
-            HStack(spacing: 12) {
-                CurrencyPassportMiniSeals(codes: previewCodes)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Currency Passport")
-                        .font(.headline)
-                        .foregroundColor(.white)
-                    Text(CurrencyPassportFormat.stampedCountSubtitle(stampedCount))
-                        .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            passportIcon
+                            Spacer()
+                            chevron
+                        }
+                        copyStack
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 14) {
+                        passportIcon
+                        copyStack
+                        Spacer(minLength: 8)
+                        chevron
+                    }
                 }
-
-                Spacer(minLength: 8)
-
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.45))
-                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .contentShape(Rectangle())
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+            .background(bannerSurface)
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .background(entryGlassBackground)
+        .buttonStyle(PassportEntryBannerButtonStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Currency Passport, \(CurrencyPassportFormat.stampedCountSubtitle(stampedCount))")
+        .accessibilityLabel("Currency Passport, \(subtitle)")
         .accessibilityHint("Double tap to open your Currency Passport")
     }
 
-    /// Matches Settings `glassCardBackground`. No outer clipShape, so the drop shadow is never sliced.
-    private var entryGlassBackground: some View {
-        Color.clear
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-            .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 4)
+    private var passportIcon: some View {
+        Image("PassportBooklet3D")
+            .resizable()
+            .scaledToFit()
+            .frame(width: clampedIconSize, height: clampedIconSize)
+            .shadow(color: Color.black.opacity(0.35), radius: 6, x: 0, y: 3)
+            .accessibilityHidden(true)
+    }
+
+    private var copyStack: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Currency Passport")
+                .font(.headline)
+                .foregroundStyle(PassportTheme.primaryText)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.60))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color.white.opacity(0.45))
+            .accessibilityHidden(true)
+    }
+
+    private var bannerSurface: some View {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(PassportTheme.entrySurface.opacity(0.88))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(
+                        Color.white.opacity(0.18),
+                        style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [6, 4])
+                    )
+            )
+    }
+}
+
+private struct PassportEntryBannerButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1.0)
+            .opacity(configuration.isPressed ? 0.92 : 1.0)
+            .animation(
+                reduceMotion ? nil : .spring(duration: 0.2, bounce: 0),
+                value: configuration.isPressed
+            )
     }
 }
 

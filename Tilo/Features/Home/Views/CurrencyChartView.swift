@@ -21,6 +21,8 @@ final class CurrencyChartViewModel: ObservableObject {
     @Published private(set) var rates: [ExchangeRate] = []
     @Published private(set) var loadState: ChartLoadState = .loading
     @Published private(set) var lastUpdated: Date?
+    @Published private(set) var loadedTimeframe: HistoricalTimeframe?
+    @Published private(set) var ratePulseSnapshot: RatePulseSnapshot?
 
     private let fromCurrency: String
     private let toCurrency: String
@@ -32,7 +34,10 @@ final class CurrencyChartViewModel: ObservableObject {
     }
 
     func fetchRates(for timeframe: HistoricalTimeframe) async {
-        loadState = rates.isEmpty ? .loading : loadState
+        if rates.isEmpty {
+            loadState = .loading
+            ratePulseSnapshot = nil
+        }
         debugLog("📊 ViewModel fetchRates: \(fromCurrency) → \(toCurrency) \(timeframe.rawValue)")
 
         let outcome = await exchangeService.fetchHistoricalRates(
@@ -47,14 +52,27 @@ final class CurrencyChartViewModel: ObservableObject {
         case .rates(let historicalData):
             rates = historicalData.map { ExchangeRate(date: $0.date, rate: $0.rate) }
             lastUpdated = historicalData.last?.date
+            loadedTimeframe = timeframe
             loadState = rates.count >= 2 ? .loaded : .unavailable
+            ratePulseSnapshot = loadState == .loaded
+                ? RatePulseAnalyzer.analyse(
+                    fromCode: fromCurrency,
+                    toCode: toCurrency,
+                    range: timeframe,
+                    points: historicalData
+                )
+                : nil
             debugLog("📊 Chart updated with \(rates.count) real points")
         case .unsupportedPair:
             rates = []
             lastUpdated = nil
+            loadedTimeframe = nil
+            ratePulseSnapshot = nil
             loadState = .unsupported
         case .unavailable:
             if rates.isEmpty {
+                loadedTimeframe = nil
+                ratePulseSnapshot = nil
                 loadState = .unavailable
             }
         }
@@ -91,6 +109,7 @@ struct CurrencyChartView: View {
     @State private var entitlements = ProEntitlementManager.shared
     @StateObject private var viewModel: CurrencyChartViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(fromCurrency: String, toCurrency: String) {
         debugLog("🔄 CurrencyChartView init: \(fromCurrency) → \(toCurrency)")
@@ -124,7 +143,6 @@ struct CurrencyChartView: View {
                 )
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 16))
         .task(id: selectedRange) {
             selectedRate = nil
             await viewModel.fetchRates(for: selectedRange)
@@ -344,13 +362,28 @@ struct CurrencyChartView: View {
                 showsRetry: true
             )
         case .loaded:
-            CurrencyLineChart(
-                rates: viewModel.rates,
-                selectedRate: $selectedRate,
-                highRate: viewModel.highRate,
-                lowRate: viewModel.lowRate,
-                timeframe: selectedRange
+            VStack(alignment: .leading, spacing: 10) {
+                ratePulseLine
+                CurrencyLineChart(
+                    rates: viewModel.rates,
+                    selectedRate: $selectedRate,
+                    highRate: viewModel.highRate,
+                    lowRate: viewModel.lowRate,
+                    timeframe: selectedRange
+                )
+            }
+            .animation(
+                .easeOut(duration: reduceMotion ? 0.15 : 0.2),
+                value: viewModel.ratePulseSnapshot != nil
             )
+        }
+    }
+
+    @ViewBuilder
+    private var ratePulseLine: some View {
+        if let snapshot = viewModel.ratePulseSnapshot {
+            RatePulseBadgeView(snapshot: snapshot)
+                .transition(.opacity)
         }
     }
 

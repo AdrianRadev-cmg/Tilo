@@ -9,6 +9,7 @@ import SwiftUI
 import Charts
 import WidgetKit
 import StoreKit
+import UIKit
 
 // Helper extension to dismiss keyboard
 extension View {
@@ -166,6 +167,9 @@ struct HomeView: View {
     @State private var hasTrackedWidgetNudgeShown: Bool = false
     @State private var showCameraScanner: Bool = false
     @State private var showBanknoteStack: Bool = false
+    @State private var passport = CurrencyPassportStore.shared
+    @State private var stampToastCode: String?
+    @State private var stampToastGeneration = 0
     
     @StateObject private var exchangeService = ExchangeRateService.shared
     @StateObject private var networkMonitor = NetworkMonitor.shared
@@ -347,11 +351,65 @@ struct HomeView: View {
         reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
     }
     
-    private func recordUserConversionIfNeeded(_ didConvert: Bool) {
+    private func recordUserConversionIfNeeded(_ didConvert: Bool, destinationIsSourceCard: Bool = false) {
         guard didConvert else { return }
         AppUsageTracker.shared.recordCompletedConversion()
+        stampPassportIfNeeded(destinationIsSourceCard: destinationIsSourceCard)
         checkForReviewPrompt()
         refreshWidgetNudgeVisibility()
+    }
+
+    /// Same explicit-conversion seam as `recordCompletedConversion()`. Auto-refresh never stamps.
+    private func stampPassportIfNeeded(destinationIsSourceCard: Bool) {
+        let destinationCode = destinationIsSourceCard ? fromCurrencyCode : toCurrencyCode
+        let destinationName = destinationIsSourceCard ? fromCurrencyName : toCurrencyName
+        let quoteCode = destinationIsSourceCard ? toCurrencyCode : fromCurrencyCode
+        let rate = destinationIsSourceCard
+            ? (exchangeRate > 0 ? 1.0 / exchangeRate : 0)
+            : exchangeRate
+
+        let unlock = passport.recordCompletedConversion(
+            fromCode: quoteCode,
+            toCode: destinationCode,
+            toName: destinationName,
+            rate: rate
+        )
+        guard let unlock else { return }
+
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        presentStampToast(code: unlock.currencyCode)
+    }
+
+    private func presentStampToast(code: String) {
+        stampToastGeneration += 1
+        let generation = stampToastGeneration
+        stampToastCode = code
+        UIAccessibility.post(notification: .announcement, argument: "Stamped · \(code)")
+
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard generation == stampToastGeneration else { return }
+            stampToastCode = nil
+        }
+    }
+
+    private func applyPassportConvertRequest() {
+        guard let code = passport.consumeConvertRequest() else { return }
+        guard let currency = Currency.mockData.first(where: { $0.code == code }) else { return }
+        if fromCurrencyCode == currency.code {
+            fromCurrencyCode = toCurrencyCode
+            fromCurrencyName = toCurrencyName
+            fromFlagEmoji = toFlagEmoji
+        }
+        toCurrencyCode = currency.code
+        toCurrencyName = currency.name
+        toFlagEmoji = currency.flag
+        selectedTab = 0
+        saveCurrencyState()
+        Task {
+            await updateConversion()
+        }
     }
     
     private func swapCurrencies() {
@@ -765,7 +823,7 @@ struct HomeView: View {
                                             saveCurrencyState()
                                             Task {
                                                 let didConvert = await updateConversionReverse()
-                                                recordUserConversionIfNeeded(didConvert)
+                                                recordUserConversionIfNeeded(didConvert, destinationIsSourceCard: true)
                                             }
                                         },
                                         onEditingChanged: { isEditing in
@@ -904,6 +962,15 @@ struct HomeView: View {
                 }
                 .ignoresSafeArea(.keyboard) // Prevent layout jump when keyboard opens/closes
             }
+            .overlay(alignment: .top) {
+                if let stampToastCode {
+                    stampToastPill(code: stampToastCode)
+                        .padding(.top, 8)
+                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.34, dampingFraction: 0.86), value: stampToastCode)
             .tabItem {
                 Image(systemName: "arrow.left.arrow.right.circle.fill")
                 Text("Convert")
@@ -973,7 +1040,13 @@ struct HomeView: View {
                 }
                 .tag(2)
             
-            SettingsView()
+            SettingsView(
+                onOpenConvert: { selectedTab = 0 },
+                onConvertCurrency: { code in
+                    passport.requestConvert(to: code)
+                    applyPassportConvertRequest()
+                }
+            )
                 .tabItem {
                     Image(systemName: "gearshape.fill")
                     Text("Settings")
@@ -1000,6 +1073,25 @@ struct HomeView: View {
                 .transition(.opacity)
             }
         }
+        .onChange(of: passport.requestedConvertCode) { _, newValue in
+            if newValue != nil {
+                applyPassportConvertRequest()
+            }
+        }
+    }
+
+    private func stampToastPill(code: String) -> some View {
+        Text("Stamped · \(code)")
+            .font(.subheadline.weight(.semibold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(
+                Color.clear
+                    .glassEffect(in: .capsule)
+            )
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityLabel("Stamped · \(code)")
     }
 }
 

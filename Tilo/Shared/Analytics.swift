@@ -221,6 +221,11 @@ extension Analytics {
         // Camera scanner — counts only; never the scanned text or image
         static let cameraScannerOpened = "camera_scanner_opened"
         static let cameraPriceApplied = "camera_price_applied"
+
+        // Pocket banknotes and Wallet cheat-sheet
+        static let banknoteStackOpened = "banknote_stack_opened"
+        static let banknoteTotalApplied = "banknote_total_applied"
+        static let walletPassRequested = "wallet_pass_requested"
     }
 }
 
@@ -335,6 +340,27 @@ extension Analytics {
 
     func trackCameraPriceApplied(fromCurrency: String, toCurrency: String) {
         track(Event.cameraPriceApplied, with: [
+            "from_currency": fromCurrency,
+            "to_currency": toCurrency
+        ])
+    }
+
+    func trackBanknoteStackOpened(fromCurrency: String, toCurrency: String) {
+        track(Event.banknoteStackOpened, with: [
+            "from_currency": fromCurrency,
+            "to_currency": toCurrency
+        ])
+    }
+
+    func trackBanknoteTotalApplied(fromCurrency: String, toCurrency: String) {
+        track(Event.banknoteTotalApplied, with: [
+            "from_currency": fromCurrency,
+            "to_currency": toCurrency
+        ])
+    }
+
+    func trackWalletPassRequested(fromCurrency: String, toCurrency: String) {
+        track(Event.walletPassRequested, with: [
             "from_currency": fromCurrency,
             "to_currency": toCurrency
         ])

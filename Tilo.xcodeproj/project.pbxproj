@@ -21,6 +21,13 @@
 			remoteGlobalIDString = C9CF53BA2EDD5CC00076C3D4;
 			remoteInfo = TiloWidgetExtension;
 		};
+		TTST00012EE1000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C9CD21B52DAAAD0D006F6BEA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C9CD21BC2DAAAD0D006F6BEA;
+			remoteInfo = Tilo;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -40,9 +47,11 @@
 /* Begin PBXFileReference section */
 		C9CD21BD2DAAAD0D006F6BEA /* Tilo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tilo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C9CF53BB2EDD5CC00076C3D4 /* TiloWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TiloWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		TTST00012EE1000000000001 /* TiloTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TiloTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C9CF53BD2EDD5CC00076C3D4 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		C9CF53BF2EDD5CC00076C3D4 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		C9CF53D62EDD61620076C3D4 /* TiloWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TiloWidgetExtension.entitlements; sourceTree = "<group>"; };
+		C9PR3A11C0DE0000000001 /* TiloPro.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = TiloPro.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -79,6 +88,11 @@
 			path = TiloWidget;
 			sourceTree = "<group>";
 		};
+		TTST00012EE1000000000002 /* TiloTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = TiloTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +113,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		TTST00012EE1000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -106,7 +127,9 @@
 			isa = PBXGroup;
 			children = (
 				C9CF53D62EDD61620076C3D4 /* TiloWidgetExtension.entitlements */,
+				C9PR3A11C0DE0000000001 /* TiloPro.storekit */,
 				C9CD21BF2DAAAD0D006F6BEA /* Tilo */,
+				TTST00012EE1000000000002 /* TiloTests */,
 				C9CF53C12EDD5CC00076C3D4 /* TiloWidget */,
 				C9CF53BC2EDD5CC00076C3D4 /* Frameworks */,
 				C9CD21BE2DAAAD0D006F6BEA /* Products */,
@@ -118,6 +141,7 @@
 			children = (
 				C9CD21BD2DAAAD0D006F6BEA /* Tilo.app */,
 				C9CF53BB2EDD5CC00076C3D4 /* TiloWidgetExtension.appex */,
+				TTST00012EE1000000000001 /* TiloTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -181,6 +205,29 @@
 			productReference = C9CF53BB2EDD5CC00076C3D4 /* TiloWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		TTST00012EE1000000000003 /* TiloTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = TTST00012EE1000000000004 /* Build configuration list for PBXNativeTarget "TiloTests" */;
+			buildPhases = (
+				TTST00012EE1000000000005 /* Sources */,
+				TTST00012EE1000000000006 /* Frameworks */,
+				TTST00012EE1000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				TTST00012EE1000000000008 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				TTST00012EE1000000000002 /* TiloTests */,
+			);
+			name = TiloTests;
+			packageProductDependencies = (
+			);
+			productName = TiloTests;
+			productReference = TTST00012EE1000000000001 /* TiloTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -196,6 +243,10 @@
 					};
 					C9CF53BA2EDD5CC00076C3D4 = {
 						CreatedOnToolsVersion = 26.1.1;
+					};
+					TTST00012EE1000000000003 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = C9CD21BC2DAAAD0D006F6BEA;
 					};
 				};
 			};
@@ -218,6 +269,7 @@
 			targets = (
 				C9CD21BC2DAAAD0D006F6BEA /* Tilo */,
 				C9CF53BA2EDD5CC00076C3D4 /* TiloWidgetExtension */,
+				TTST00012EE1000000000003 /* TiloTests */,
 			);
 		};
 /* End PBXProject section */
@@ -231,6 +283,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C9CF53B92EDD5CC00076C3D4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		TTST00012EE1000000000007 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -254,9 +313,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		TTST00012EE1000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		TTST00012EE1000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C9CD21BC2DAAAD0D006F6BEA /* Tilo */;
+			targetProxy = TTST00012EE1000000000009 /* PBXContainerItemProxy */;
+		};
 		C9CF53CC2EDD5CC10076C3D4 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = C9CF53BA2EDD5CC00076C3D4 /* TiloWidgetExtension */;
@@ -388,8 +459,10 @@
 		C9CD21CA2DAAAD0E006F6BEA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-LiquidGlass AppIcon-Ultraviolet AppIcon-Porcelain AppIcon-Titanium";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Tilo/Tilo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -428,8 +501,10 @@
 		C9CD21CB2DAAAD0E006F6BEA /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Obsidian AppIcon-LiquidGlass AppIcon-Ultraviolet AppIcon-Porcelain AppIcon-Titanium";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_ENTITLEMENTS = Tilo/Tilo.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -534,6 +609,44 @@
 			};
 			name = Release;
 		};
+		TTST00012EE100000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 29965WCW8W;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adriyanradev.TiloTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tilo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tilo";
+			};
+			name = Debug;
+		};
+		TTST00012EE100000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEVELOPMENT_TEAM = 29965WCW8W;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adriyanradev.TiloTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tilo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Tilo";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -551,6 +664,15 @@
 			buildConfigurations = (
 				C9CD21CA2DAAAD0E006F6BEA /* Debug */,
 				C9CD21CB2DAAAD0E006F6BEA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		TTST00012EE1000000000004 /* Build configuration list for PBXNativeTarget "TiloTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				TTST00012EE100000000000A /* Debug */,
+				TTST00012EE100000000000B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

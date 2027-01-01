@@ -1,0 +1,80 @@
+{
+  "identifier" : "A7C3E91B",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : false,
+      "internalID" : "TLPROLT1",
+      "localizations" : [
+        {
+          "description" : "Unlock widgets, rate history charts, multi-currency view and custom app icons.",
+          "displayName" : "Tilo Pro",
+          "locale" : "en_GB"
+        },
+        {
+          "description" : "Unlock widgets, rate history charts, multi-currency view and custom app icons.",
+          "displayName" : "Tilo Pro",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.adriyanradev.Tilo.pro.lifetime",
+      "referenceName" : "Tilo Pro Lifetime",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6757310918",
+    "_developerTeamID" : "29965WCW8W",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_GB",
+    "_storefront" : "GBR",
+    "_storeKitErrors" : [
+      {
+        "enabled" : false,
+        "name" : "Load Products"
+      },
+      {
+        "enabled" : false,
+        "name" : "Purchase"
+      },
+      {
+        "enabled" : false,
+        "name" : "Verification"
+      },
+      {
+        "enabled" : false,
+        "name" : "App Store Sync"
+      },
+      {
+        "enabled" : false,
+        "name" : "Subscription Status"
+      },
+      {
+        "enabled" : false,
+        "name" : "App Transaction"
+      },
+      {
+        "enabled" : false,
+        "name" : "Manage Subscriptions Sheet"
+      },
+      {
+        "enabled" : false,
+        "name" : "Refund Request Sheet"
+      },
+      {
+        "enabled" : false,
+        "name" : "Offer Code Redeem Sheet"
+      }
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

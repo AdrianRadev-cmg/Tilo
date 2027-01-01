@@ -23,13 +23,14 @@ struct TiloApp: App {
         // MARK: - Initialize Analytics
         Analytics.shared.initialize()
         
-        // MARK: - Early Adopter Flag
-        // Set this flag on first launch to identify early users for future grandfathering
-        // When adding a paywall later, check this flag to give early adopters free access
+        // Capture upgrade markers before first-launch flags change.
+        // New v1.5 installs must not be marked as early adopters automatically.
+        ProEntitlementManager.captureUpgradeMarkers()
+        
         if !UserDefaults.standard.bool(forKey: "hasLaunchedBefore") {
-            UserDefaults.standard.set(true, forKey: "isEarlyAdopter")
             UserDefaults.standard.set(Date(), forKey: "firstLaunchDate")
             UserDefaults.standard.set(true, forKey: "hasLaunchedBefore")
+            UserDefaults.standard.set(false, forKey: "isEarlyAdopter")
         }
         
         // MARK: - App Open Count
@@ -38,12 +39,6 @@ struct TiloApp: App {
         
         // Record a distinct session for review-prompt eligibility
         AppUsageTracker.shared.recordSessionStart()
-        
-        // Track app open
-        Analytics.shared.trackAppOpened(
-            openCount: currentOpenCount + 1,
-            isEarlyAdopter: UserDefaults.standard.bool(forKey: "isEarlyAdopter")
-        )
     }
     
     var body: some Scene {
@@ -55,6 +50,9 @@ struct TiloApp: App {
 
 struct AppContentView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @State private var entitlements = ProEntitlementManager.shared
+    @State private var paywall = PaywallPresenter.shared
+    @State private var didTrackAppOpened = false
     
     var body: some View {
             HomeView()
@@ -65,8 +63,13 @@ struct AppContentView: View {
                     Analytics.shared.track(Analytics.Event.widgetTapped, with: [
                         "source": "home_screen_widget"
                     ])
+                    if !entitlements.isPro {
+                        paywall.present(source: "widget")
+                    }
+                } else if url.scheme == "tilo" && url.host == "pro" {
+                    paywall.present(source: "widget")
+                }
             }
-        }
             .onChange(of: scenePhase) { oldPhase, newPhase in
                 if newPhase == .active {
                     // Flush widget events written while the app was backgrounded
@@ -79,6 +82,25 @@ struct AppContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
                 Analytics.shared.flushPendingWidgetEvents()
+            }
+            .task {
+                await entitlements.bootstrap()
+                guard !didTrackAppOpened else { return }
+                didTrackAppOpened = true
+                Analytics.shared.trackAppOpened(
+                    openCount: UserDefaults.standard.integer(forKey: "appOpenCount"),
+                    isEarlyAdopter: entitlements.isGrandfathered,
+                    isPro: entitlements.isPro
+                )
+            }
+            .sheet(isPresented: Binding(
+                get: { paywall.isPresented },
+                set: { paywall.isPresented = $0 }
+            )) {
+                TiloProPaywallView(source: paywall.source)
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .accessibilityAddTraits(.isModal)
             }
     }
 }

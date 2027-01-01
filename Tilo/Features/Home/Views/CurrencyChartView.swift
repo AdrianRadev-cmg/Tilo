@@ -88,6 +88,7 @@ struct CurrencyChartView: View {
     private let toCurrencyCode: String
     @State private var selectedRange: HistoricalTimeframe = .oneMonth
     @State private var selectedRate: ExchangeRate? = nil
+    @State private var entitlements = ProEntitlementManager.shared
     @StateObject private var viewModel: CurrencyChartViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -109,8 +110,21 @@ struct CurrencyChartView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .allowsHitTesting(entitlements.isPro)
+        .accessibilityHidden(!entitlements.isPro)
         .background(chartCardBackground)
         .overlay(chartCardHighlight)
+        .overlay {
+            if !entitlements.isPro {
+                ProLockedOverlay(
+                    title: "Rate history charts",
+                    detail: "See how a currency has moved.",
+                    source: "rate_history",
+                    compact: true
+                )
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .task(id: selectedRange) {
             selectedRate = nil
             await viewModel.fetchRates(for: selectedRange)
@@ -365,10 +379,10 @@ struct CurrencyChartView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.white)
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
+                        .frame(minHeight: 44)
                         .background(
                             Capsule()
-                                .fill(Color("primary500").opacity(0.6))
+                                .fill(TiloPurpleCTA.gradient)
                         )
                 }
                 .buttonStyle(.plain)

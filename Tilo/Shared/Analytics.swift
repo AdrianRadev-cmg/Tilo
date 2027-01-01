@@ -220,11 +220,11 @@ extension Analytics {
     }
 }
 
-// MARK: - Entitlement helpers (PR 3 will wire StoreKit 2)
+// MARK: - Entitlement helpers
 extension Analytics {
-    /// Current Pro / early-adopter state. StoreKit 2 entitlements land in a later PR.
+    /// Reads the shared App Group flag written by `ProEntitlementManager`.
     static var currentIsPro: Bool {
-        UserDefaults.standard.bool(forKey: "isEarlyAdopter")
+        UserDefaults.shared.bool(forKey: "isPro")
     }
 }
 

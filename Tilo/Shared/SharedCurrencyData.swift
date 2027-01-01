@@ -53,6 +53,7 @@ class SharedCurrencyDataManager {
     private let currencyPairKey = "currentCurrencyPair"
     private let cachedConversionsKey = "cachedWidgetConversions"
     private let widgetEventsKey = "pendingWidgetEvents"
+    private let isProKey = "isPro"
     
     private init() {}
     
@@ -63,6 +64,12 @@ class SharedCurrencyDataManager {
         let events = pendingWidgetEvents
         pendingWidgetEvents = []
         return events
+    }
+
+    /// Shared with the widget extension so Home Screen widgets can honour Pro offline.
+    var isPro: Bool {
+        get { UserDefaults.shared.bool(forKey: isProKey) }
+        set { UserDefaults.shared.set(newValue, forKey: isProKey) }
     }
 
     /// True once any widget size has been displayed on the Home Screen.

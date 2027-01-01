@@ -223,7 +223,7 @@ struct TiloProPaywallView: View {
         let restore = Button {
             let generator = UIImpactFeedbackGenerator(style: .light)
             generator.impactOccurred()
-            Task { await restore() }
+            Task { await self.restore() }
         } label: {
             Group {
                 if entitlements.isRestoring {

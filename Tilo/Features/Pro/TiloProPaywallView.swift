@@ -131,7 +131,7 @@ struct TiloProPaywallView: View {
     private var topBar: some View {
         HStack {
             Button {
-                Task { await restore() }
+                Task { await self.restore() }
             } label: {
                 Group {
                     if entitlements.isRestoring {

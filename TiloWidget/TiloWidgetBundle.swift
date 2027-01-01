@@ -12,5 +12,6 @@ import SwiftUI
 struct TiloWidgetBundle: WidgetBundle {
     var body: some Widget {
         TiloWidget()
+        TiloLiveActivity()
     }
 }

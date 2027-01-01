@@ -230,6 +230,10 @@ extension Analytics {
         // Markup Shield / Terminal Check
         static let terminalCheckEvaluated = "terminal_check_evaluated"
         static let cardFeePresetChanged = "card_fee_preset_changed"
+
+        // Landing Mode Live Activity
+        static let landingModeStarted = "landing_mode_started"
+        static let landingModeEnded = "landing_mode_ended"
     }
 }
 
@@ -388,6 +392,21 @@ extension Analytics {
         track(Event.cardFeePresetChanged, with: [
             "preset": preset,
             "fee_percent": feePercent
+        ])
+    }
+
+    func trackLandingModeStarted(sourceCurrency: String, targetCurrency: String, cardFeePercent: Double) {
+        track(Event.landingModeStarted, with: [
+            "from_currency": sourceCurrency,
+            "to_currency": targetCurrency,
+            "fee_percent": cardFeePercent
+        ])
+    }
+
+    func trackLandingModeEnded(sourceCurrency: String, targetCurrency: String) {
+        track(Event.landingModeEnded, with: [
+            "from_currency": sourceCurrency,
+            "to_currency": targetCurrency
         ])
     }
 }
